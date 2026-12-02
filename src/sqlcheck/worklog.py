@@ -67,7 +67,7 @@ def write_worklog(ctx: dict) -> str:
     # ---------- 头部 ----------
     lines.append(f"# 数据库数据统计工作日志\n")
     lines.append(f"> 由 SQLCheck 统计工具 v{ctx.get('tool_version', '3.0')} 自动生成，"
-                 f"生成后请补充第七节人工确认栏。\n")
+                 f"生成后请补充第八节人工确认栏。\n")
 
     lines.append("## 一、基本信息\n")
     lines.append(_md_table(
@@ -168,8 +168,34 @@ def write_worklog(ctx: dict) -> str:
     else:
         lines.append("无。")
 
+    # ---------- 只读校验（核心红线） ----------
+    lines.append("\n## 六、只读校验（核心红线）\n")
+    audit = ctx.get("audit") or {}
+    if audit:
+        verb_text = "、".join(f"{k} {v} 条" for k, v in (audit.get("语句类型分布") or {}).items())
+        lines.append(_md_table(
+            ["巡检项", "结果"],
+            [
+                ["本次执行 SQL 总数", f"{_fmt(audit.get('语句总数'))} 条"],
+                ["语句类型分布", verb_text or "无"],
+                ["被拦截的非只读语句", f"{_fmt(audit.get('被拦截语句数'))} 条"],
+                ["是否全部只读", "**是**（未对数据库做任何修改）" if audit.get("是否全部只读") else "**否，需排查**"],
+                ["写入的目标数据库对象", "无"],
+                ["数据库结构变更", "无"],
+                ["数据行变更", "无"],
+            ],
+        ))
+        lines.append(
+            "\n> 本次运行的全部 SQL 已在客户端逐条校验：首关键字仅限 SELECT / SHOW / "
+            "DESC / EXPLAIN / WITH，且不含 INSERT、UPDATE、DELETE、DROP、ALTER、CREATE、"
+            "TRUNCATE、REPLACE、RENAME、GRANT、LOCK、CALL、SET 等写操作与事务控制关键字。"
+            "不合规语句在客户端即被拦截，不会下发到数据库。"
+        )
+    else:
+        lines.append("本次运行未提供 SQL 审计信息（例如直接调用核验模块而未走主流程）。")
+
     # ---------- 结论 ----------
-    lines.append("\n## 六、结论\n")
+    lines.append("\n## 七、结论\n")
     if verify.passed:
         lines.append(
             f"主程序与核验模块数据一致：共 {_fmt(ctx['table_count'])} 张表、"
@@ -198,11 +224,12 @@ def write_worklog(ctx: dict) -> str:
         )
 
     # ---------- 人工栏 ----------
-    lines.append("\n## 七、人工确认（每次运行后必填）\n")
+    lines.append("\n## 八、人工确认（每次运行后必填）\n")
     lines.append(_md_table(
         ["确认项", "填写内容"],
         [
             ["统计结果是否认可", "□ 认可　□ 不认可（原因：　　　）"],
+            ["只读校验是否认可", "□ 认可（无修改、无留痕）　□ 不认可（原因：　　　）"],
             ["是否需要复核", "□ 不需要复核　□ 需要复核（复核人：　　　）"],
             ["本次异常说明", "　"],
             ["处理措施 / 后续动作", "　"],

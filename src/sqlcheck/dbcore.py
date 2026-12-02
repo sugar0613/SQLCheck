@@ -16,6 +16,7 @@ dbcore —— 数据库访问与统计口径公共层
 from __future__ import annotations
 
 from .config import load_config
+from .safety import GuardedCursor, SqlAuditor
 
 # ==================== 统计口径常量 ====================
 # 附件表后缀：表名以此结尾即判定为附件表
@@ -73,9 +74,19 @@ def pick_attach_columns(columns) -> list:
 # ==================== 适配层基类 ====================
 
 class BaseAdapter:
-    """数据库适配层接口。主程序与核验模块只依赖这组方法。"""
+    """数据库适配层接口。主程序与核验模块只依赖这组方法。
+
+    所有子类的 SQL 都必须经过 auditor：执行前做只读校验，执行后记账。
+    """
 
     label = "base"
+
+    @property
+    def auditor(self) -> SqlAuditor:
+        """延迟创建，子类不用写 super().__init__()。"""
+        if getattr(self, "_auditor", None) is None:
+            self._auditor = SqlAuditor()
+        return self._auditor
 
     def describe(self) -> dict:
         """返回用于工作日志的环境描述。"""
@@ -136,6 +147,10 @@ class MySQLAdapter(BaseAdapter):
             self.connect()
         return self._conn
 
+    def _cursor(self) -> GuardedCursor:
+        """统一的游标出口：只读校验 + 审计都在这里，绕不过去。"""
+        return GuardedCursor(self._ensure().cursor(), self.auditor)
+
     def describe(self) -> dict:
         return {
             "类型": "MySQL",
@@ -147,8 +162,7 @@ class MySQLAdapter(BaseAdapter):
 
     # ---------- 元数据 ----------
     def list_tables(self) -> list:
-        conn = self._ensure()
-        with conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(
                 """
                 SELECT TABLE_NAME
@@ -161,8 +175,7 @@ class MySQLAdapter(BaseAdapter):
             return [row[0] for row in cur.fetchall()]
 
     def list_columns(self, table: str) -> list:
-        conn = self._ensure()
-        with conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(
                 """
                 SELECT COLUMN_NAME
@@ -176,20 +189,17 @@ class MySQLAdapter(BaseAdapter):
 
     # ---------- 计数 ----------
     def count_strict(self, table: str) -> int:
-        conn = self._ensure()
-        with conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(f"SELECT COUNT(*) FROM `{table}`")
             return int(cur.fetchone()[0])
 
     def count_deep(self, table: str) -> int:
-        conn = self._ensure()
-        with conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(f"SELECT COUNT(1) FROM (SELECT 1 AS _deep_probe FROM `{table}`) AS _deep")
             return int(cur.fetchone()[0])
 
     def count_nonempty(self, table: str, column: str) -> int:
-        conn = self._ensure()
-        with conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(
                 f"SELECT COUNT(*) FROM `{table}` "
                 f"WHERE `{column}` IS NOT NULL AND `{column}` <> ''"

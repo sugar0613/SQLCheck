@@ -42,6 +42,14 @@ def _cmd_selftest(args) -> int:
     return subprocess.call([sys.executable, str(script)], cwd=str(BASE_DIR))
 
 
+def _cmd_readonly(args) -> int:
+    script = Path(TESTS_DIR) / "test_readonly.py"
+    if not script.exists():
+        print(f"找不到只读测试脚本：{script}")
+        return 1
+    return subprocess.call([sys.executable, str(script)], cwd=str(BASE_DIR))
+
+
 def _cmd_mindmap(args) -> int:
     try:
         from .mindmap import main as make_mindmap
@@ -75,6 +83,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_self = sub.add_parser("selftest", help="跑核验模块自测（模拟数据，不连真实库）")
     p_self.set_defaults(func=_cmd_selftest)
+
+    p_ro = sub.add_parser("readonly", help="跑只读红线测试（证明不改库、不留痕）")
+    p_ro.set_defaults(func=_cmd_readonly)
 
     p_map = sub.add_parser("mindmap", help="重新生成工作流程思维导图")
     p_map.set_defaults(func=_cmd_mindmap)

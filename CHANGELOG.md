@@ -2,6 +2,25 @@
 
 遵循「一版一标签」，每次改动都对应一个 Git tag，想回退直接 `git checkout vX.Y`。
 
+## v3.2.0 — 只读红线
+
+**安全（核心红线）**
+- 新增 `src/sqlcheck/safety.py`：`is_read_only()` 只读校验、`GuardedCursor` 游标级强制拦截、`SqlAuditor` 逐条审计。
+- 所有 SQL 首关键字仅限 `SELECT / SHOW / DESC / DESCRIBE / EXPLAIN / WITH`；命中 INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/REPLACE/RENAME/GRANT/LOCK/CALL/SET/BEGIN/COMMIT 等关键字即在客户端拦截，不下发数据库。
+- `MySQLAdapter` 全部游标改走 `_cursor()` 受保护出口，上层代码绕不过。
+- 控制台新增「只读校验」结论行；工作日志新增第六节「只读校验（核心红线）」，人工确认栏增加只读确认项。
+
+**测试**
+- 新增 `tests/test_readonly.py`（命令 `python run.py readonly`）：7 组 29 项检查全通过。
+  - 完整流程 47 条 SQL 全部 SELECT；
+  - 跑前/跑后库文件 SHA-256、修改时间、表清单、行数、内容哈希、建表语句六项一致；
+  - 故意下发的 6 类写/会话语句全部拦截且数据未变；
+  - 源码 AST 静态扫描、会话语句检查、连接层防线、异常路径只读。
+
+**文档**
+- 新增 `docs/只读红线.md`（核心底线文档：声明、边界清单、三道防线、验证结果、违规处置、开发约束、发布检查清单）。
+- README 置顶「核心红线」段落；使用说明新增只读保障与只读账号加固建议；开发说明新增"新增 SQL 必过校验"约定。
+
 ## v3.1.0 — 工程化重构
 
 **结构**

@@ -2,9 +2,19 @@
 
 统计 MySQL 库里**所有表的数据总条数**和**文件/图片等附件总量**，每个数字都要过一遍核验模块，核验不通过不出结论。
 
-- 版本：**v3.1.0**（工程化重构版）
+- 版本：**v3.2.0**
 - 语言：Python 3.10+
 - 入口：`run.py`
+
+## 核心红线（不可协商）
+
+**本工具对目标数据库只有读权限：不改数据、不改结构、不改会话、不在库内留痕。**
+
+- 全部 SQL 在客户端逐条校验，首关键字仅限 `SELECT / SHOW / DESC / EXPLAIN / WITH`，命中任何写操作即在客户端拦截，不下发数据库；
+- 每次运行自动审计并在工作日志第六节留证：SQL 总数、类型分布、拦截数、写入对象（无）；
+- 只读测试 29 项全绿，含"跑前跑后库文件哈希与修改时间不变"的硬证据。
+
+详见 [`docs/只读红线.md`](docs/只读红线.md)、[`tests/只读安全测试报告.md`](tests/只读安全测试报告.md)。
 
 ## 30 秒上手
 
@@ -17,7 +27,7 @@ python run.py                          # 统计 + 核验 + 导出 + 写工作日
 跑完看两个地方：
 
 - `output/` —— 明细 CSV、汇总 CSV、Excel 报表
-- `工作日志/` —— 本次运行的工作日志（生成后请补第七节人工确认）
+- `工作日志/` —— 本次运行的工作日志（生成后请补第八节人工确认）
 
 ## 目录结构
 
@@ -34,6 +44,7 @@ SQLCheck/
 │   ├── __init__.py         包说明与对外接口
 │   ├── paths.py            路径常量（改目录只改这里）
 │   ├── config.py           读取 config.ini
+│   ├── safety.py           ← 只读防护：SQL 校验、审计记账、写操作拦截
 │   ├── dbcore.py           适配层 + 计数口径（classify / count_strict / count_deep）
 │   ├── verifier.py         核验模块
 │   ├── exporters.py        CSV / Excel 导出
@@ -46,8 +57,11 @@ SQLCheck/
 ├── tests/
 │   ├── fake_db.py          SQLite 内存库替身 + 故障注入
 │   ├── run_selftest.py     7 场景 24 项自测
-│   └── 自测报告.md         最近一次自测结果
+│   ├── test_readonly.py    7 组 29 项只读红线测试
+│   ├── 自测报告.md         最近一次自测结果
+│   └── 只读安全测试报告.md  最近一次只读测试结果
 ├── docs/
+│   ├── 只读红线.md         核心底线：只读约束、验证方式、违规处置
 │   ├── 使用说明.md         怎么配、怎么跑、报错怎么查
 │   ├── 开发说明.md         架构、模块职责、常见改动怎么下手
 │   ├── 核验模块设计.md     核验规则与重算策略
@@ -65,6 +79,7 @@ SQLCheck/
 | `python run.py stats --no-excel` | 只出 CSV，跳过 Excel |
 | `python run.py stats --max-rounds 5` | 核验不一致时最多重算 5 轮 |
 | `python run.py selftest` | 跑自测（SQLite 替身，不连真实库） |
+| `python run.py readonly` | 跑只读红线测试（证明不改库、不留痕） |
 | `python run.py mindmap` | 重新生成思维导图（需 Pillow） |
 | `python run.py version` | 查看版本 |
 
@@ -72,6 +87,7 @@ SQLCheck/
 
 ## 文档导航
 
+- **红线先看这个**：只读约束、边界、违规处置 → [`docs/只读红线.md`](docs/只读红线.md)
 - 第一次用、要配环境、报错看不懂 → [`docs/使用说明.md`](docs/使用说明.md)
 - 要改代码、加字段、改分类规则 → [`docs/开发说明.md`](docs/开发说明.md)
 - 想弄清核验怎么判、为什么判未通过 → [`docs/核验模块设计.md`](docs/核验模块设计.md)

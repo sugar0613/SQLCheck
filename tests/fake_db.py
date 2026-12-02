@@ -31,9 +31,10 @@ class SQLiteAdapter(BaseAdapter):
 
     label = "SQLite(自测替身)"
 
-    def __init__(self, db_name: str = "自测库"):
-        self.conn = sqlite3.connect(":memory:")
+    def __init__(self, db_name: str = "自测库", path: str | None = None):
+        self.conn = sqlite3.connect(path) if path else sqlite3.connect(":memory:")
         self.db_name = db_name
+        self.path = path
 
     # ---------- 环境描述 ----------
     def describe(self) -> dict:
@@ -46,9 +47,16 @@ class SQLiteAdapter(BaseAdapter):
         }
 
     def _query(self, sql: str, params=()):
+        # 与 MySQL 适配层同样的只读约束：先校验、再记账、后执行
+        self.auditor.check(sql)
+        self.auditor.record(sql)
         cur = self.conn.cursor()
         cur.execute(sql, params)
         return cur
+
+    def execute_raw(self, sql: str):
+        """给只读测试用：让一条任意 SQL 走一遍防护层（应被拦截）。"""
+        return self._query(sql).fetchall()
 
     # ---------- 元数据 ----------
     def list_tables(self) -> list:
@@ -59,8 +67,9 @@ class SQLiteAdapter(BaseAdapter):
         return [r[0] for r in cur.fetchall()]
 
     def list_columns(self, table: str) -> list:
-        cur = self._query(f'PRAGMA table_info("{table}")')
-        return [r[1] for r in cur.fetchall()]
+        # 用表值函数代替 PRAGMA，保证这条元数据查询也是纯 SELECT（与 MySQL 适配层口径一致）
+        cur = self._query("SELECT name FROM pragma_table_info(?)", (table,))
+        return [r[0] for r in cur.fetchall()]
 
     # ---------- 计数 ----------
     def count_strict(self, table: str) -> int:
@@ -138,6 +147,11 @@ class FlakyAdapter(BaseAdapter):
     def describe(self) -> dict:
         return self.inner.describe()
 
+    @property
+    def auditor(self):
+        """审计记录统一记在内层真实适配器上。"""
+        return self.inner.auditor
+
     def list_tables(self) -> list:
         return self.inner.list_tables()
 
@@ -173,13 +187,13 @@ class FlakyAdapter(BaseAdapter):
         self.inner.close()
 
 
-def build_complex_schema(db_name: str = "自测库") -> SQLiteAdapter:
+def build_complex_schema(db_name: str = "自测库", path: str | None = None) -> SQLiteAdapter:
     """
     造一批「结构复杂」的表，专门覆盖容易统计出错的坑：
       保留字表名 / 中文表名 / 带空格表名 / 0 行表 / 超长表名 /
       80 列宽表 / 三类附件表 / 明细表 / 日志表 / 文件名相似易混淆的表
     """
-    db = SQLiteAdapter(db_name)
+    db = SQLiteAdapter(db_name, path=path)
 
     base_cols = [("id", "INTEGER"), ("biz_id", "INTEGER"), ("name", "TEXT"),
                  ("create_time", "TEXT"), ("status", "INTEGER")]

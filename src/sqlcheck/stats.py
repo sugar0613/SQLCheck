@@ -28,7 +28,7 @@ from .paths import OUTPUT_DIR, SUMMARY_CSV, TABLE_CSV, WORKLOG_DIR, ensure_dirs
 from .verifier import Verifier
 from .worklog import write_worklog
 
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 
 
 def build_record(adapter, table: str) -> dict:
@@ -162,6 +162,17 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
             total_all, attach_total, env.get("库名", "database"), output_dir=out_dir,
         )
 
+    # ---------------- 只读校验结论（核心红线） ----------------
+    audit = adapter.auditor.describe()
+    say("\n" + "-" * 72)
+    if audit["是否全部只读"]:
+        verbs = "、".join(f"{k} {v}" for k, v in audit["语句类型分布"].items()) or "无"
+        say(f"只读校验：通过。本次执行 {audit['语句总数']} 条 SQL（{verbs}），"
+            f"未对数据库做任何修改。")
+    else:
+        say(f"只读校验：异常！有 {audit['被拦截语句数']} 条非只读语句被拦截，"
+            f"未下发到数据库，请检查代码。")
+
     # ---------------- 工作日志（每次必生成） ----------------
     artifacts = [str(p) for p in csv_paths] + ([str(xlsx_path)] if xlsx_path else [])
     log_path = write_worklog(
@@ -180,6 +191,7 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
             "artifacts": artifacts,
             "mode": mode,
             "log_dir": str(log_dir or WORKLOG_DIR),
+            "audit": audit,
         }
     )
 
@@ -206,4 +218,5 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         "artifacts": artifacts,
         "worklog": log_path,
         "xlsx": xlsx_path,
+        "audit": audit,
     }
