@@ -15,6 +15,9 @@ config.ini
 *.csv
 *.xlsx
 
+# 自测过程日志（可用 python tests/run_selftest.py 重新生成）
+工作日志/自测记录/
+
 # 系统文件
 Thumbs.db
 desktop.ini

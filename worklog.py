@@ -1,0 +1,217 @@
+# -*- coding: utf-8 -*-
+"""
+worklog.py —— 工作日志报告生成器（v3.0）
+================================================================
+作用：每次启动 db_stats.py 统计完，自动在 工作日志/ 目录下生成一份 .md 报告。
+      报告既落「机器算出来的客观数据」，也留「人工确认栏」，满足“每次必填”的留痕要求。
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime
+
+from dbcore import ROLE_LABELS
+
+WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+
+
+def _fmt(value) -> str:
+    """数字加千分位，None 显示为 -。"""
+    if value is None:
+        return "-"
+    if isinstance(value, int):
+        return f"{value:,}"
+    return str(value)
+
+
+def _md_table(headers: list, rows: list) -> str:
+    """生成 Markdown 表格，空数据给一行占位。"""
+    lines = ["| " + " | ".join(headers) + " |",
+             "| " + " | ".join(["---"] * len(headers)) + " |"]
+    if not rows:
+        lines.append("| " + " | ".join(["-"] * len(headers)) + " |")
+        return "\n".join(lines)
+    for r in rows:
+        lines.append("| " + " | ".join(str(c) for c in r) + " |")
+    return "\n".join(lines)
+
+
+def write_worklog(ctx: dict) -> str:
+    """
+    ctx 需要的字段：
+      tool_version, started_at, finished_at, env(dict), table_count,
+      role_rows, role_count, total_all, attach_total,
+      verify(VerifyResult), errors(list), artifacts(list), mode(str)
+    """
+    started: datetime = ctx["started_at"]
+    finished: datetime = ctx["finished_at"]
+    verify = ctx["verify"]
+    env = ctx.get("env", {})
+    mode = ctx.get("mode", "正式统计")
+
+    log_dir = ctx.get("log_dir") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "工作日志")
+    os.makedirs(log_dir, exist_ok=True)
+    filename = f"工作日志_{started.strftime('%Y%m%d_%H%M%S')}.md"
+    path = os.path.join(log_dir, filename)
+    seq = 2
+    while os.path.exists(path):  # 同一秒内多次运行不互相覆盖
+        path = os.path.join(log_dir, f"工作日志_{started.strftime('%Y%m%d_%H%M%S')}_{seq}.md")
+        seq += 1
+
+    duration = (finished - started).total_seconds()
+    lines = []
+
+    # ---------- 头部 ----------
+    lines.append(f"# 数据库数据统计工作日志\n")
+    lines.append(f"> 由 SQLCheck 统计工具 v{ctx.get('tool_version', '3.0')} 自动生成，"
+                 f"生成后请补充第七节人工确认栏。\n")
+
+    lines.append("## 一、基本信息\n")
+    lines.append(_md_table(
+        ["项目", "内容"],
+        [
+            ["工作日期", f"{started.strftime('%Y-%m-%d')}（{WEEKDAYS[started.weekday()]}）"],
+            ["开始时间", started.strftime("%Y-%m-%d %H:%M:%S")],
+            ["结束时间", finished.strftime("%Y-%m-%d %H:%M:%S")],
+            ["总耗时", f"{duration:.2f} 秒"],
+            ["执行模式", mode],
+            ["统计库名", env.get("库名", "-")],
+            ["数据库类型", env.get("类型", "-")],
+            ["主机 / 端口", f"{env.get('主机', '-')}:{env.get('端口', '-')}"],
+            ["连接账号", env.get("账号", "-")],
+            ["工具版本", f"v{ctx.get('tool_version', '3.0')}"],
+        ],
+    ))
+
+    # ---------- 主程序结果 ----------
+    lines.append("\n## 二、主程序统计结果\n")
+    lines.append(_md_table(
+        ["指标", "数值", "单位"],
+        [
+            ["表总数", _fmt(ctx["table_count"]), "张"],
+            ["数据总条数（所有表精确合计）", _fmt(ctx["total_all"]), "条"],
+            ["附件总数量（_file 表行数合计）", _fmt(ctx["attach_total"]), "个"],
+        ],
+    ))
+
+    lines.append("\n### 按表类型分布\n")
+    role_rows = ctx["role_rows"]
+    role_count = ctx["role_count"]
+    lines.append(_md_table(
+        ["表类型", "表数量（张）", "数据条数（条）"],
+        [[ROLE_LABELS[r], _fmt(role_count[r]), _fmt(role_rows[r])] for r in ("biz", "detail", "attach", "log")],
+    ))
+
+    # ---------- 核验模块 ----------
+    lines.append("\n## 三、核验模块工作情况\n")
+    lines.append(_md_table(
+        ["核验项", "结果"],
+        [
+            ["最终结论", f"**{verify.verdict}**"],
+            ["核验轮次", f"{verify.rounds} 轮（上限 {verify.max_rounds} 轮）"],
+            ["库目录表数（核验侧独立读取）", f"{_fmt(verify.catalog_size)} 张"],
+            ["核验侧独立复算表数", f"{_fmt(len(verify.observations))} 张"],
+            ["主程序合计条数", f"{_fmt(verify.main_total)} 条"],
+            ["核验合计条数（含遗漏补算）", f"{_fmt(verify.verify_total)} 条"],
+            ["遗漏表数量（未解决）", f"{_fmt(len(verify.missing))} 张"],
+            ["累计发现遗漏表数量", f"{_fmt(len(verify.omission_tables))} 张"],
+            ["累计遗漏数据量", f"{_fmt(verify.omitted_rows)} 条"],
+            ["重复统计表数量", f"{_fmt(len(verify.duplicates))} 张"],
+            ["条数不一致表数量", f"{_fmt(len(verify.mismatches))} 张"],
+            ["分类不一致表数量", f"{_fmt(len(verify.role_mismatches))} 张"],
+            ["多余表数量", f"{_fmt(len(verify.extra))} 张"],
+            ["主程序失败表数量", f"{_fmt(len(verify.failed_tables))} 张"],
+        ],
+    ))
+
+    lines.append("\n### 核验差异明细（未解决）\n")
+    issue_rows = [
+        [i.kind_label, i.table, i.detail] for i in verify.issues
+    ]
+    lines.append(_md_table(["差异类型", "表名", "说明"], issue_rows)
+                 if issue_rows else "无未解决差异。")
+
+    fixed = [i for i in verify.history_issues if i not in verify.issues]
+    lines.append("\n### 已在重算中修复的差异\n")
+    if fixed:
+        lines.append(_md_table(
+            ["差异类型", "表名", "说明"],
+            [[i.kind_label, i.table, i.detail] for i in fixed],
+        ))
+    else:
+        lines.append("无（首轮即一致，或差异未被修复）。")
+
+    lines.append("\n### 核验过程记录\n")
+    if verify.events:
+        for idx, e in enumerate(verify.events, 1):
+            lines.append(f"{idx}. {e}")
+    else:
+        lines.append("无。")
+
+    # ---------- 异常 ----------
+    lines.append("\n## 四、异常与失败记录\n")
+    errors = ctx.get("errors") or []
+    if errors:
+        lines.append(_md_table(["表名", "错误信息"], [[t, e] for t, e in errors]))
+    else:
+        lines.append("本次运行无异常。")
+
+    # ---------- 产物 ----------
+    lines.append("\n## 五、本次输出产物\n")
+    artifacts = ctx.get("artifacts") or []
+    if artifacts:
+        for a in artifacts:
+            lines.append(f"- `{a}`")
+    else:
+        lines.append("无。")
+
+    # ---------- 结论 ----------
+    lines.append("\n## 六、结论\n")
+    if verify.passed:
+        lines.append(
+            f"主程序与核验模块数据一致：共 {_fmt(ctx['table_count'])} 张表、"
+            f"{_fmt(ctx['total_all'])} 条数据、{_fmt(ctx['attach_total'])} 个附件，"
+            f"经 {verify.rounds} 轮核验无遗漏、无重复、无差异，数据可作为正式口径使用。"
+        )
+    else:
+        reasons = []
+        if verify.missing:
+            reasons.append(f"遗漏 {len(verify.missing)} 张")
+        if verify.duplicates:
+            reasons.append(f"重复 {len(verify.duplicates)} 张")
+        if verify.mismatches:
+            reasons.append(f"条数不一致 {len(verify.mismatches)} 张")
+        if verify.role_mismatches:
+            reasons.append(f"分类不一致 {len(verify.role_mismatches)} 张")
+        if verify.extra:
+            reasons.append(f"多余表 {len(verify.extra)} 张")
+        verify_err = [i for i in verify.issues if i.kind == "verify_error"]
+        if verify_err:
+            reasons.append(f"核验侧复算失败 {len(verify_err)} 张")
+        detail = "、".join(reasons) if reasons else "存在未消除的核验差异"
+        lines.append(
+            f"核验未通过（{verify.rounds} 轮后仍有差异）：{detail}。"
+            f"**本次统计结果不可作为正式口径**，请先按第三节差异明细处理后重跑。"
+        )
+
+    # ---------- 人工栏 ----------
+    lines.append("\n## 七、人工确认（每次运行后必填）\n")
+    lines.append(_md_table(
+        ["确认项", "填写内容"],
+        [
+            ["统计结果是否认可", "□ 认可　□ 不认可（原因：　　　）"],
+            ["是否需要复核", "□ 不需要复核　□ 需要复核（复核人：　　　）"],
+            ["本次异常说明", "　"],
+            ["处理措施 / 后续动作", "　"],
+            ["统计人", "　"],
+            ["确认日期", "　"],
+        ],
+    ))
+    lines.append("\n---\n")
+    lines.append(f"*本报告由 SQLCheck v{ctx.get('tool_version', '3.0')} 自动生成于 "
+                 f"{finished.strftime('%Y-%m-%d %H:%M:%S')}*\n")
+
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return path
