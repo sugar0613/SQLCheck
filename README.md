@@ -8,22 +8,26 @@
 
 ```
 SQLCheck/
-├── db_stats.py          # Python 统计工具（逐表 COUNT，导出 CSV）
+├── db_stats.py          # Python 统计工具（逐表 COUNT，导出 CSV + Excel）
 ├── db_stats.sql         # 纯 SQL 统计脚本（估算版 / 精确版 / 存储过程版）
+├── requirements.txt     # Python 依赖清单
 ├── config.example.ini   # 数据库配置模板（复制为 config.ini 后填写）
 ├── config.ini           # 本地配置（含密码，已被 .gitignore 忽略，不入库）
 ├── table_stats.csv      # 运行产物：每表明细（自动生成，不入库）
-└── summary.csv          # 运行产物：汇总结果（自动生成，不入库）
+├── summary.csv          # 运行产物：汇总结果（自动生成，不入库）
+└── *_数据统计结果_*.xlsx # 运行产物：Excel 报表（自动生成，不入库）
 ```
 
 ## 环境依赖
 
 - Python 3.10+
-- 依赖库：`pymysql`
+- 依赖库：`pymysql`、`pandas`、`openpyxl`
 
 ```bash
-pip install pymysql
+pip install -r requirements.txt
 ```
+
+> 若未安装 `pandas` / `openpyxl`，工具仍可正常导出 CSV，仅跳过 Excel 报表。
 
 ## 使用步骤（Python 工具）
 
@@ -39,6 +43,7 @@ pip install pymysql
 4. 控制台输出分类汇总；同目录生成：
    - `table_stats.csv`：每张表的表名、类型、行数、附件字段、非空附件数
    - `summary.csv`：表总数、总条数、各类表合计、附件总数
+   - `{库名}_数据统计结果_时间戳.xlsx`：Excel 报表，含「明细统计」「汇总结果」两个工作表
 
 ## 表分类规则
 
@@ -59,6 +64,11 @@ pip install pymysql
 - **存储过程版**：`sp_count_all_rows(库名)` 统计总条数，`sp_count_attach_rows(库名)` 统计附件数。
 
 ## 版本记录
+
+### v2.0（Excel 导出版）
+- 新增 Excel（.xlsx）报表导出：「明细统计」「汇总结果」双工作表，按内容自适应列宽，文件名带库名与时间戳。
+- 保留原有 CSV 导出；`pandas` / `openpyxl` 为可选依赖，缺失时仅跳过 Excel，不影响 CSV。
+- 新增 `requirements.txt` 依赖清单。
 
 ### v1.0（首版）
 - Python 工具：遍历全库表逐表精确 COUNT，按业务/明细/附件/日志分类汇总，导出 CSV 明细与汇总。
