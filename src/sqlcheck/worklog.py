@@ -144,6 +144,7 @@ def write_worklog(ctx: dict) -> str:
              "按单元格文件个数（单行多文件逐个数）" if attach_mode == "file"
              else "按附件表行数（一行记 1 个）", ""],
             ["附件总数量（文件个数）", _fmt(ctx["attach_total"]), "个"],
+            ["按行计数的标准附件明细表数量", _fmt(stats.get("entity_tables", 0)), "张"],
             ["附件行数合计", _fmt(stats.get("rows", 0)), "行"],
             ["其中单行多文件行数", _fmt(stats.get("multi_rows", 0)), "行"],
             ["有附件行数（至少 1 个文件）", _fmt(stats.get("filled", 0)), "行"],
@@ -156,6 +157,10 @@ def write_worklog(ctx: dict) -> str:
         "同一行有多个附件字段（如 `file_name` + `file_url`）时取最大值，"
         "避免把同一个文件的名字和地址算成两个。若某张表确实是一行一个文件，"
         "则文件个数与行数相等。"
+        "\n>\n> 另：同时具备 `original_filename / stored_filename / storage_key / sha256 / "
+        "file_size / sort_order` 六列的表，判定为「标准附件明细表」（导入工具生成，"
+        "一行一条文件记录），这类表直接按行计数，不再解析文件名——"
+        "避免把 `报告,终版.pdf` 这类文件名里的逗号误当成多文件分隔符。"
     )
 
     lines.append("\n### 按表类型分布\n")

@@ -35,6 +35,10 @@ from datetime import datetime
 
 from .dbcore import ROLE_LABELS, classify, classify_independent, count_files_independent
 
+# 核验侧独立的一份「标准附件明细表」判据（顺序与主程序不同，避免两边共用同一个常量被一起改错）
+FILE_ENTITY_COLUMNS_VERIFY = ("sort_order", "file_size", "sha256", "storage_key",
+                              "stored_filename", "original_filename")
+
 
 @dataclass
 class Issue:
@@ -181,6 +185,13 @@ class Verifier:
         """按附件口径独立算一遍文件数。"""
         if self.attach_mode != "file":
             return int(self.adapter.count_deep(table))
+        # 先独立读一遍列结构：标准附件明细表（一行一条文件记录）按行计
+        try:
+            all_cols = list(self.adapter.list_columns(table))
+        except Exception:
+            all_cols = []
+        if self._is_file_entity_table(all_cols):
+            return int(self.adapter.count_deep(table))
         cols = [c for c in (columns or []) if c]
         if not cols:
             return 0
@@ -188,6 +199,12 @@ class Verifier:
         for row in self.adapter.iter_rows(table, cols):
             total += max((count_files_independent(v) for v in row), default=0)
         return total
+
+    @staticmethod
+    def _is_file_entity_table(columns) -> bool:
+        """核验侧的结构判据：6 个特征列齐全即认为一行一个文件。"""
+        cols = {c.lower() for c in (columns or [])}
+        return set(FILE_ENTITY_COLUMNS_VERIFY).issubset(cols)
 
     # ---------------- 要求3：总数对比 + 不一致重算 ----------------
     def finalize(self, main_records: list, rebuild_record=None) -> VerifyResult:

@@ -19,6 +19,15 @@ from .dbcore import ROLE_LABELS
 from .paths import OUTPUT_DIR, SUMMARY_CSV, TABLE_CSV
 
 
+def _layout_label(record: dict, mode: str) -> str:
+    """给明细表说明这张附件表是按什么方式数的。"""
+    if mode == "row":
+        return "按行（旧口径）"
+    if record.get("attach_layout") == "row":
+        return "按行（标准附件明细表）"
+    return "按单元格解析"
+
+
 def export_csv(final_records, result, role_rows, role_count,
                total_all, attach_total,
                table_csv: Path | str = TABLE_CSV,
@@ -36,7 +45,7 @@ def export_csv(final_records, result, role_rows, role_count,
     with open(table_csv, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         writer.writerow(["序号", "表名", "表类型", "行数", "核验行数", "核验一致",
-                         "附件文件数", "附件行数", "单行多文件行数",
+                         "附件计数方式", "附件文件数", "附件行数", "单行多文件行数",
                          "字段数", "附件字段", "有附件行数"])
         for idx, r in enumerate(final_records, start=1):
             v = (obs.get(r["table"]) or {}).get("rows")
@@ -44,6 +53,7 @@ def export_csv(final_records, result, role_rows, role_count,
             writer.writerow([
                 idx, r["table"], ROLE_LABELS[r["role"]], r["rows"],
                 v if v is not None else "-", same,
+                _layout_label(r, stats.get("mode", "file")) if r["role"] == "attach" else "",
                 r.get("attach_files", 0) if r["role"] == "attach" else "",
                 r.get("attach_rows", "") if r["role"] == "attach" else "",
                 r.get("multi_file_rows", "") if r["role"] == "attach" else "",
@@ -68,6 +78,7 @@ def export_csv(final_records, result, role_rows, role_count,
         writer.writerow(["附件计数方式",
                          "按单元格文件个数（单行多文件逐个数）" if stats.get("mode") == "file"
                          else "按附件表行数（一行记 1 个）", ""])
+        writer.writerow(["按行计数的标准附件明细表数量", stats.get("entity_tables", 0), "张"])
         writer.writerow(["附件总数量（文件个数）", attach_total, "个"])
         writer.writerow(["附件行数合计", stats.get("rows", 0), "行"])
         writer.writerow(["其中单行多文件行数", stats.get("multi_rows", 0), "行"])
@@ -115,6 +126,7 @@ def export_excel(final_records, result, role_rows, role_count,
             "行数": r["rows"],
             "核验行数": v,
             "核验一致": "是" if v == r["rows"] else "否",
+            "附件计数方式": _layout_label(r, stats.get("mode", "file")) if is_attach else "",
             "附件文件数": r.get("attach_files", 0) if is_attach else None,
             "附件行数": r.get("attach_rows") if is_attach else None,
             "单行多文件行数": r.get("multi_file_rows") if is_attach else None,
@@ -139,6 +151,7 @@ def export_excel(final_records, result, role_rows, role_count,
          "数值": "按单元格文件个数（单行多文件逐个数）" if stats.get("mode") == "file"
                   else "按附件表行数（一行记 1 个）", "单位": ""},
         {"统计项": "附件总数量（文件个数）", "数值": attach_total, "单位": "个"},
+        {"统计项": "按行计数的标准附件明细表数量", "数值": stats.get("entity_tables", 0), "单位": "张"},
         {"统计项": "附件行数合计", "数值": stats.get("rows", 0), "单位": "行"},
         {"统计项": "其中单行多文件行数", "数值": stats.get("multi_rows", 0), "单位": "行"},
         {"统计项": "有附件行数", "数值": stats.get("filled", 0), "单位": "行"},

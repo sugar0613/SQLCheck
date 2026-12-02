@@ -28,6 +28,7 @@ from .dbcore import (
     MySQLAdapter,
     classify,
     count_files_in_cell,
+    is_file_entity_table,
     pick_attach_columns,
 )
 from .exporters import export_csv, export_excel
@@ -36,7 +37,7 @@ from .selector import TableSelector
 from .verifier import Verifier
 from .worklog import write_worklog
 
-VERSION = "3.4.0"
+VERSION = "3.4.1"
 
 ATTACH_MODE_LABELS = {
     "file": "按单元格文件个数（单行多文件逐个数）",
@@ -61,17 +62,28 @@ def build_record(adapter, table: str, attach_mode: str = "file") -> dict:
     attach_cols = pick_attach_columns(columns) if role == "attach" else []
 
     attach_files, filled, multi_rows = 0, 0, 0
+    layout = "-"
     if attach_cols:
-        for row in adapter.iter_rows(table, attach_cols):
-            counts = [count_files_in_cell(v) for v in row]
-            n = max(counts) if counts else 0
-            if n > 0:
-                filled += 1
-            if n > 1:
-                multi_rows += 1
-            attach_files += n
+        if is_file_entity_table(columns):
+            # 标准附件明细表：一行一条文件记录，直接按行计，不解析文件名
+            layout = "row"
+            attach_files = rows
+            key = next((c for c in ("original_filename", "stored_filename") if c in attach_cols),
+                       attach_cols[0])
+            filled = int(adapter.count_nonempty(table, key))
+        else:
+            layout = "cell"
+            for row in adapter.iter_rows(table, attach_cols):
+                counts = [count_files_in_cell(v) for v in row]
+                n = max(counts) if counts else 0
+                if n > 0:
+                    filled += 1
+                if n > 1:
+                    multi_rows += 1
+                attach_files += n
     if attach_mode == "row":
         attach_files = rows          # 老口径：一行记 1 个，保留用于对照
+        layout = "row"
 
     return {
         "table": table,
@@ -83,6 +95,7 @@ def build_record(adapter, table: str, attach_mode: str = "file") -> dict:
         "attach_rows": rows,
         "attach_filled": filled,
         "multi_file_rows": multi_rows,
+        "attach_layout": layout,
     }
 
 
@@ -196,6 +209,7 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
     role_rows = {k: 0 for k in ROLE_LABELS}
     role_count = {k: 0 for k in ROLE_LABELS}
     attach_files_total, attach_rows_total, multi_rows_total, filled_total = 0, 0, 0, 0
+    entity_tables = 0
     for r in final_records:
         role_rows[r["role"]] = role_rows.get(r["role"], 0) + int(r["rows"])
         role_count[r["role"]] = role_count.get(r["role"], 0) + 1
@@ -204,6 +218,8 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
             attach_rows_total += int(r.get("attach_rows", r["rows"]))
             multi_rows_total += int(r.get("multi_file_rows", 0))
             filled_total += int(r.get("attach_filled", 0))
+            if attach_mode == "file" and r.get("attach_layout") == "row":
+                entity_tables += 1
     attach_total = attach_files_total          # 对外仍叫「附件总数量」，v3.4 起是文件个数
     total_all = sum(role_rows.values())
     attach_stats = {
@@ -212,6 +228,7 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         "multi_rows": multi_rows_total,
         "filled": filled_total,
         "mode": attach_mode,
+        "entity_tables": entity_tables,
     }
 
     # ---------------- 控制台汇总 ----------------
@@ -225,6 +242,8 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         say(f"      - {ROLE_LABELS[role]}：{role_rows[role]:,} 条（{role_count[role]} 张表）")
     say(f"【2】文件/图片等附件总数量：{attach_total:,} 个")
     say(f"      口径：{ATTACH_MODE_LABELS[attach_mode]}")
+    if entity_tables:
+        say(f"      其中 {entity_tables} 张是标准附件明细表（一行一个文件，直接按行计）")
     say(f"      附件表共 {attach_rows_total:,} 行，其中 {multi_rows_total:,} 行是「单行多文件」"
         + ("（这部分在 v3.3 老口径下会被少算）" if multi_rows_total and attach_mode == "file" else ""))
 
@@ -320,6 +339,7 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         "attach_files": attach_files_total,
         "attach_rows": attach_rows_total,
         "multi_file_rows": multi_rows_total,
+        "attach_stats": attach_stats,
         "attach_mode": attach_mode,
         "table_count": len(final_records),
         "role_rows": role_rows,
@@ -333,3 +353,4 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         "scope": scope,
         "missing_requested": missing_requested,
     }
+

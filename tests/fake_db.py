@@ -300,3 +300,32 @@ MULTI_FILE_EXPECTED = {
     "imp_pair_file": {"files": 3, "rows": 3, "filled": 2, "multi": 1},
     "imp_kongbiao_file": {"files": 0, "rows": 0, "filled": 0, "multi": 0},
 }
+
+
+def build_file_entity_schema(db_name: str = "标准附件库", path: str | None = None) -> SQLiteAdapter:
+    """
+    复刻导入工具（ht-system importtool）生成的 *_file 表结构：
+    带 original_filename / stored_filename / storage_key / sha256 / file_size / sort_order，
+    一行就是一条文件记录。其中故意放一个「文件名带逗号」的记录，
+    用来验证工具不会把文件名里的逗号当成多文件分隔符。
+    """
+    db = SQLiteAdapter(db_name, path=path)
+    cols = [("id", "CHAR(32)"), ("record_id", "CHAR(32)"), ("batch_id", "CHAR(32)"),
+            ("source_field", "VARCHAR(64)"), ("original_filename", "VARCHAR(512)"),
+            ("stored_filename", "VARCHAR(80)"), ("storage_type", "VARCHAR(16)"),
+            ("storage_key", "VARCHAR(1024)"), ("bucket_name", "VARCHAR(255)"),
+            ("source_url", "LONGTEXT"), ("content_type", "VARCHAR(255)"),
+            ("file_size", "BIGINT"), ("sha256", "CHAR(64)"), ("sort_order", "INT")]
+    db.create_table("imp_test_file", cols, 0)
+    rows = [
+        ("f1" * 16, "r1" * 16, "b1" * 16, "meeting_photos", "晨会照片_1.jpg",
+         "f1.dat", "LOCAL", "upload/f1.dat", None, "http://x/f1.dat", "image/jpeg", 1024, "a" * 64, 1),
+        ("f2" * 16, "r1" * 16, "b1" * 16, "meeting_photos", "安全检查记录,终版.pdf",
+         "f2.dat", "LOCAL", "upload/f2.dat", None, "http://x/f2.dat", "application/pdf", 2048, "b" * 64, 2),
+        ("f3" * 16, "r2" * 16, "b1" * 16, "documents", "会议纪要，签字版.pdf",
+         "f3.dat", "LOCAL", "upload/f3.dat", None, "http://x/f3.dat", "application/pdf", 4096, "c" * 64, 1),
+    ]
+    holders = ",".join(["?"] * len(cols))
+    db.conn.executemany(f'INSERT INTO "imp_test_file" VALUES ({holders})', rows)
+    db.conn.commit()
+    return db

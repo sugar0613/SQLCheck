@@ -41,7 +41,11 @@ from sqlcheck.dbcore import count_files_in_cell, count_files_independent  # noqa
 from sqlcheck.stats import VERSION, build_record, run  # noqa: E402
 from sqlcheck.verifier import Verifier  # noqa: E402
 
-from fake_db import MULTI_FILE_EXPECTED, build_multi_file_schema  # noqa: E402
+from fake_db import (  # noqa: E402
+    MULTI_FILE_EXPECTED,
+    build_file_entity_schema,
+    build_multi_file_schema,
+)
 
 LOG_DIR = os.path.join(BASE_DIR, "工作日志", "附件测试记录")
 REPORT = os.path.join(BASE_DIR, "tests", "附件多文件测试报告.md")
@@ -247,6 +251,29 @@ def g10_report_columns() -> None:
     check("G10", "汇总行数值为 15", total == "15", total, "15")
 
 
+def g11_file_entity_table() -> None:
+    print("\nG11 标准附件明细表（导入工具生成的结构，一行一个文件）")
+    db = build_file_entity_schema("附件_标准结构")
+    try:
+        rec = build_record(db, "imp_test_file")
+        check("G11", "识别为按行计数", rec["attach_layout"] == "row",
+              rec["attach_layout"], "row")
+        check("G11", "文件数=行数=3（文件名里的逗号不生效）", rec["attach_files"] == 3,
+              rec["attach_files"], 3)
+        check("G11", "单行多文件行数=0", rec["multi_file_rows"] == 0,
+              rec["multi_file_rows"], 0)
+        s = run(adapter=db, log_dir=LOG_DIR, verbose=False, excel=False,
+                mode="自测-附件_标准结构")
+        check("G11", "合计附件数=3", s["attach_total"] == 3, s["attach_total"], 3)
+        check("G11", "统计到 1 张标准附件明细表", s["attach_stats"]["entity_tables"] == 1,
+              s["attach_stats"]["entity_tables"], 1)
+        check("G11", "核验通过且无附件数差异",
+              s["passed"] and not s["verify"].attach_mismatches,
+              (s["verify"].verdict, len(s["verify"].attach_mismatches)), ("通过", 0))
+    finally:
+        db.close()
+
+
 def write_report() -> None:
     passed = sum(1 for r in RESULTS if r["pass"])
     total = len(RESULTS)
@@ -290,6 +317,7 @@ def main() -> int:
     g7_repair()
     g9_parser_edges()
     g10_report_columns()
+    g11_file_entity_table()
 
     write_report()
     passed = sum(1 for r in RESULTS if r["pass"])

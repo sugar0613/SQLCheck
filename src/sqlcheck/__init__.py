@@ -19,7 +19,7 @@ sqlcheck —— 数据库数据量与附件统计工具
     mindmap    思维导图绘制
 """
 
-__version__ = "3.4.0"
+__version__ = "3.4.1"
 
 from .dbcore import (  # noqa: E402,F401
     BaseAdapter,
@@ -48,3 +48,4 @@ __all__ = [
     "count_files_in_cell",
     "count_files_independent",
 ]
+

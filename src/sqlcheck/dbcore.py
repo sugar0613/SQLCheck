@@ -39,6 +39,14 @@ EMPTY_TOKENS = {"", "-", "null", "none", "n/a", "na", "[]"}
 #   row  —— 按行累加，一行记 1 个（v3.3 及以前的老口径，保留用于对照）
 ATTACH_COUNT_MODES = ("file", "row")
 
+# 「标准附件明细表」的结构特征：一行就是一条文件记录
+# 导入工具（ht-system 的 importtool）生成的 *_file 表固定带这些列：
+#   original_filename / stored_filename / storage_key / sha256 / file_size / sort_order
+# 这类表在写入时就是「一个文件一条 INSERT」，文件名里的逗号不是分隔符，
+# 因此必须按行计数，不能按单元格切分（否则 "报告,终版.pdf" 会被算成 2 个）。
+FILE_ENTITY_COLUMNS = ("original_filename", "stored_filename", "storage_key",
+                       "sha256", "file_size", "sort_order")
+
 ROLE_LABELS = {
     "biz": "业务表",
     "detail": "明细表",
@@ -81,6 +89,18 @@ def classify_independent(table_name: str) -> str:
 def pick_attach_columns(columns) -> list:
     """从列名里挑出疑似存放附件的列。"""
     return [c for c in columns if any(k in c.lower() for k in ATTACH_COL_KEYWORDS)]
+
+
+def is_file_entity_table(columns) -> bool:
+    """
+    判断一张附件表是不是「一行一条文件记录」的标准附件明细表。
+
+    判据：同时具备 FILE_ENTITY_COLUMNS 里的 6 个列名（大小写不敏感）。
+    这类表由导入工具生成，每行有独立的 id / sha256 / file_size / sort_order，
+    一行必然对应一个文件，直接按行计数即可，不需要再解析单元格内容。
+    """
+    cols = {c.lower() for c in (columns or [])}
+    return all(name in cols for name in FILE_ENTITY_COLUMNS)
 
 
 def _clean_tokens(tokens) -> int:
