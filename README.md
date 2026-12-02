@@ -68,7 +68,8 @@ SQLCheck/
 │   ├── cli.py              命令行参数
 │   └── mindmap.py          思维导图绘制
 │
-├── sql/db_stats.sql        纯 SQL 方案（Navicat 里直接跑）
+├── sql/db_stats.sql        纯 SQL 方案（Navicat 里直接跑，全库）
+├── sql/db_stats_by_prefix.sql  纯 SQL 方案（支持单表/批量/前缀/排除）
 ├── tests/
 │   ├── fake_db.py          SQLite 内存库替身 + 故障注入
 │   ├── run_selftest.py     7 场景 24 项自测
@@ -114,7 +115,7 @@ SQLCheck/
 - 第一次用、要配环境、报错看不懂 → [`docs/使用说明.md`](docs/使用说明.md)
 - 要改代码、加字段、改分类规则 → [`docs/开发说明.md`](docs/开发说明.md)
 - 想弄清核验怎么判、为什么判未通过 → [`docs/核验模块设计.md`](docs/核验模块设计.md)
-- 不想用 Python、只想在 Navicat 里跑 → [`sql/db_stats.sql`](sql/db_stats.sql)
+- 不想用 Python、只想在 Navicat 里跑 → [`sql/db_stats.sql`](sql/db_stats.sql)（全库）、[`sql/db_stats_by_prefix.sql`](sql/db_stats_by_prefix.sql)（支持筛选）
 - 只想统计 `imp_` 这类部分表 → [`docs/筛选功能说明.md`](docs/筛选功能说明.md)
 - 版本变化 → [`CHANGELOG.md`](CHANGELOG.md)
 
