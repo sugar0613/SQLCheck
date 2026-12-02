@@ -18,7 +18,7 @@ sqlcheck —— 数据库数据量与附件统计工具
     mindmap    思维导图绘制
 """
 
-__version__ = "3.2.0"
+__version__ = "3.2.1"
 
 from .dbcore import BaseAdapter, MySQLAdapter, classify, classify_independent  # noqa: E402,F401
 from .stats import VERSION, build_record, run  # noqa: E402,F401

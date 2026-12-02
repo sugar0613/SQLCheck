@@ -17,7 +17,7 @@ from .paths import DOCS_DIR, MINDMAP_PNG
 
 OUT = str(MINDMAP_PNG)
 
-W, H = 2400, 1500
+W, H = 2400, 1700
 BG = (247, 249, 252)
 INK = (33, 41, 54)
 MUTED = (108, 122, 137)
@@ -25,16 +25,16 @@ MUTED = (108, 122, 137)
 FONT_BOLD = r"C:\Windows\Fonts\msyhbd.ttc"
 FONT_REG = r"C:\Windows\Fonts\msyh.ttc"
 
-CENTER = (1200, 750)
+CENTER = (1200, 820)
 
 BRANCHES = [
     {
-        "side": "left", "y": 255, "color": (46, 134, 222),
+        "side": "left", "y": 330, "color": (46, 134, 222),
         "title": "① 输入与配置",
         "leaves": ["config.ini：主机 / 端口 / 账号", "库名（如 lcgsbackup）", "字符集 utf8mb4"],
     },
     {
-        "side": "left", "y": 750, "color": (22, 160, 133),
+        "side": "left", "y": 820, "color": (22, 160, 133),
         "title": "② 主统计流程",
         "leaves": [
             "独立读取全库表目录",
@@ -45,12 +45,12 @@ BRANCHES = [
         ],
     },
     {
-        "side": "left", "y": 1240, "color": (142, 68, 173),
+        "side": "left", "y": 1310, "color": (142, 68, 173),
         "title": "③ 输出产物",
         "leaves": ["CSV：明细 + 汇总", "Excel：明细/汇总/核验差异", "控制台分类汇总打印"],
     },
     {
-        "side": "right", "y": 430, "color": (230, 126, 34),
+        "side": "right", "y": 439, "color": (230, 126, 34),
         "title": "④ 核验模块（v3 新增）",
         "leaves": [
             "每统计完一张表 → 立即独立复算",
@@ -62,8 +62,19 @@ BRANCHES = [
         ],
     },
     {
-        "side": "right", "y": 1075, "color": (192, 57, 43),
-        "title": "⑤ 工作日志（每次必生成）",
+        "side": "right", "y": 924, "color": (30, 132, 73),
+        "title": "⑤ 只读防线（核心红线）",
+        "leaves": [
+            "全部 SQL 先过白名单：SELECT/SHOW",
+            "写关键字命中 → 客户端直接拦截",
+            "游标级 GuardedCursor，绕不过去",
+            "逐条审计 + 日志第六节留证",
+            "只读测试 29 项：库文件哈希不变",
+        ],
+    },
+    {
+        "side": "right", "y": 1343, "color": (192, 57, 43),
+        "title": "⑥ 工作日志（每次必生成）",
         "leaves": [
             "工作日志/工作日志_时间戳.md",
             "记录日期、库名、表数与条数",
@@ -119,7 +130,7 @@ def main() -> None:
     rounded(d, box, 26, (31, 58, 95))
     d.text((cx, cy - 34), "SQLCheck v3.2", font=f_center, fill=(255, 255, 255), anchor="mm")
     d.text((cx, cy + 22), "数据库条数 + 附件数量统计", font=f_center_sub, fill=(206, 222, 245), anchor="mm")
-    d.text((cx, cy + 62), "主统计 · 双路核验 · 自动留痕", font=f_center_sub, fill=(160, 186, 220), anchor="mm")
+    d.text((cx, cy + 62), "统计 · 核验 · 只读 · 留痕", font=f_center_sub, fill=(160, 186, 220), anchor="mm")
 
     # ---------------- 各分支 ----------------
     for b in BRANCHES:
@@ -168,8 +179,8 @@ def main() -> None:
     # ---------------- 页脚 ----------------
     d.line([(120, H - 92), (W - 120, H - 92)], fill=(222, 228, 236), width=2)
     d.text((120, H - 58),
-           "流程要点：主程序先统计 → 核验模块逐表复算并分类 → 总数比对 → 不一致自动重算（最多 3 轮）"
-           " → 通过才输出正式数字 → 同时落地工作日志",
+           "流程要点：主程序统计 → 核验模块逐表复算比对 → 只读防线拦截与审计 → "
+           "通过才输出正式数字 → 同时落地工作日志",
            font=f_foot, fill=MUTED, anchor="lm")
     d.text((W - 120, H - 58), "SQLCheck v3.2 · 工作流程思维导图",
            font=f_foot, fill=MUTED, anchor="rm")

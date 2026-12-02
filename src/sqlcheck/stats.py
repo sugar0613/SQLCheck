@@ -28,7 +28,7 @@ from .paths import OUTPUT_DIR, SUMMARY_CSV, TABLE_CSV, WORKLOG_DIR, ensure_dirs
 from .verifier import Verifier
 from .worklog import write_worklog
 
-VERSION = "3.2.0"
+VERSION = "3.2.1"
 
 
 def build_record(adapter, table: str) -> dict:
