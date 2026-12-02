@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-docs/make_mindmap.py —— 生成「整体工作流程思维导图」PNG
+mindmap —— 生成「整体工作流程思维导图」PNG
 ================================================================
-跑法：python docs/make_mindmap.py
+跑法：python run.py mindmap
 输出：docs/工作流程思维导图.png（2400x1500，可直接插进汇报材料）
 依赖：Pillow（pip install pillow）
 """
@@ -13,8 +13,9 @@ import os
 
 from PIL import Image, ImageDraw, ImageFont
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(BASE, "工作流程思维导图.png")
+from .paths import DOCS_DIR, MINDMAP_PNG
+
+OUT = str(MINDMAP_PNG)
 
 W, H = 2400, 1500
 BG = (247, 249, 252)
@@ -116,7 +117,7 @@ def main() -> None:
     box = [cx - CENTER_W // 2, cy - CENTER_H // 2, cx + CENTER_W // 2, cy + CENTER_H // 2]
     d.rounded_rectangle([box[0] + 6, box[1] + 8, box[2] + 6, box[3] + 8], radius=26, fill=(214, 221, 231))
     rounded(d, box, 26, (31, 58, 95))
-    d.text((cx, cy - 34), "SQLCheck v3.0", font=f_center, fill=(255, 255, 255), anchor="mm")
+    d.text((cx, cy - 34), "SQLCheck v3.1", font=f_center, fill=(255, 255, 255), anchor="mm")
     d.text((cx, cy + 22), "数据库条数 + 附件数量统计", font=f_center_sub, fill=(206, 222, 245), anchor="mm")
     d.text((cx, cy + 62), "主统计 · 双路核验 · 自动留痕", font=f_center_sub, fill=(160, 186, 220), anchor="mm")
 
@@ -170,9 +171,10 @@ def main() -> None:
            "流程要点：主程序先统计 → 核验模块逐表复算并分类 → 总数比对 → 不一致自动重算（最多 3 轮）"
            " → 通过才输出正式数字 → 同时落地工作日志",
            font=f_foot, fill=MUTED, anchor="lm")
-    d.text((W - 120, H - 58), "SQLCheck v3.0 · 工作流程思维导图",
+    d.text((W - 120, H - 58), "SQLCheck v3.1 · 工作流程思维导图",
            font=f_foot, fill=MUTED, anchor="rm")
 
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
     img.save(OUT, "PNG")
     print(f"已生成：{OUT}")
 

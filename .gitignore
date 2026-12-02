@@ -12,6 +12,7 @@ __pycache__/
 config.ini
 
 # 统计运行产物
+output/
 *.csv
 *.xlsx
 

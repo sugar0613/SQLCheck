@@ -20,9 +20,10 @@ import os
 import sqlite3
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(BASE_DIR, "src"))
 
-from dbcore import BaseAdapter  # noqa: E402
+from sqlcheck.dbcore import BaseAdapter  # noqa: E402
 
 
 class SQLiteAdapter(BaseAdapter):

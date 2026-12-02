@@ -1,142 +1,89 @@
-# SQLCheck — 数据库数据量与附件统计工具（v3.0，带核验模块）
+# SQLCheck — 数据库数据量 & 附件数量统计工具
 
-统计 MySQL 数据库中：
-1. 所有表的数据总条数（逐表 `COUNT(*)`，精确值）
-2. 文件/图片等附件的总数量（按 `_file` 结尾的附件表行数统计）
+统计 MySQL 库里**所有表的数据总条数**和**文件/图片等附件总量**，每个数字都要过一遍核验模块，核验不通过不出结论。
 
-v3.0 起所有数字都要过一道**核验模块**：逐表独立复算 + 分类复核 + 总数比对，
-不一致自动重算，修不回来就判「未通过」，不把错数当结论。
+- 版本：**v3.1.0**（工程化重构版）
+- 语言：Python 3.10+
+- 入口：`run.py`
 
-![工作流程思维导图](docs/工作流程思维导图.png)
+## 30 秒上手
+
+```bash
+pip install -r requirements.txt        # 装依赖（pymysql / pandas / openpyxl / pillow）
+copy config.example.ini config.ini     # 复制配置模板，填账号密码库名
+python run.py                          # 统计 + 核验 + 导出 + 写工作日志
+```
+
+跑完看两个地方：
+
+- `output/` —— 明细 CSV、汇总 CSV、Excel 报表
+- `工作日志/` —— 本次运行的工作日志（生成后请补第七节人工确认）
 
 ## 目录结构
 
 ```
 SQLCheck/
-├── db_stats.py          # 主程序：统计 → 核验 → 导出 → 写日志
-├── dbcore.py            # 公共层：适配器 + 统计口径（分类/附件字段识别）
-├── verifier.py          # v3 核验模块（逐表复算、查遗漏/重复、总数比对、重算）
-├── worklog.py           # v3 工作日志生成器（每次运行自动出 md）
-├── db_stats.sql         # 纯 SQL 统计脚本（估算版 / 精确版 / 存储过程版）
-├── requirements.txt     # Python 依赖清单
-├── config.example.ini   # 数据库配置模板（复制为 config.ini 后填写）
-├── config.ini           # 本地配置（含密码，已被 .gitignore 忽略，不入库）
-├── table_stats.csv      # 运行产物：每表明细（自动生成，不入库）
-├── summary.csv          # 运行产物：汇总结果（自动生成，不入库）
-├── *_数据统计结果_*.xlsx # 运行产物：Excel 报表（自动生成，不入库）
-├── 工作日志/
-│   ├── 工作日志模板.md          # 人工留痕模板
-│   ├── 工作日志_*.md            # 每次运行自动生成
-│   └── 自测记录/                # 自测时的日志
+├── run.py                  ← 唯一入口（python run.py）
+├── config.example.ini      配置模板（复制成 config.ini 后填写）
+├── config.ini              本地配置，含密码，不入库
+├── requirements.txt        依赖清单
+├── README.md               本文件：项目索引
+├── CHANGELOG.md            版本变更记录
+│
+├── src/sqlcheck/           ← 全部业务代码
+│   ├── __init__.py         包说明与对外接口
+│   ├── paths.py            路径常量（改目录只改这里）
+│   ├── config.py           读取 config.ini
+│   ├── dbcore.py           适配层 + 计数口径（classify / count_strict / count_deep）
+│   ├── verifier.py         核验模块
+│   ├── exporters.py        CSV / Excel 导出
+│   ├── worklog.py          工作日志生成
+│   ├── stats.py            主流程编排（run）
+│   ├── cli.py              命令行参数
+│   └── mindmap.py          思维导图绘制
+│
+├── sql/db_stats.sql        纯 SQL 方案（Navicat 里直接跑）
 ├── tests/
-│   ├── fake_db.py       # SQLite 内存库替身 + 故障注入包装器
-│   ├── run_selftest.py  # 7 个场景自测
-│   └── 自测报告.md      # 自测结果
-└── docs/
-    ├── make_mindmap.py          # 思维导图生成脚本
-    └── 工作流程思维导图.png
+│   ├── fake_db.py          SQLite 内存库替身 + 故障注入
+│   ├── run_selftest.py     7 场景 24 项自测
+│   └── 自测报告.md         最近一次自测结果
+├── docs/
+│   ├── 使用说明.md         怎么配、怎么跑、报错怎么查
+│   ├── 开发说明.md         架构、模块职责、常见改动怎么下手
+│   ├── 核验模块设计.md     核验规则与重算策略
+│   └── 工作流程思维导图.png
+├── output/                 运行产物（自动创建，不入库）
+└── 工作日志/               每次运行的工作日志 + 模板
 ```
 
-## 环境依赖
+## 常用命令
 
-- Python 3.10+
-- 依赖库：`pymysql`、`pandas`、`openpyxl`（`pillow` 仅画思维导图时用）
+| 命令 | 作用 |
+| --- | --- |
+| `python run.py` | 统计 + 核验 + 导出 + 工作日志 |
+| `python run.py stats -q` | 同上，但不打印逐表进度 |
+| `python run.py stats --no-excel` | 只出 CSV，跳过 Excel |
+| `python run.py stats --max-rounds 5` | 核验不一致时最多重算 5 轮 |
+| `python run.py selftest` | 跑自测（SQLite 替身，不连真实库） |
+| `python run.py mindmap` | 重新生成思维导图（需 Pillow） |
+| `python run.py version` | 查看版本 |
 
-```bash
-pip install -r requirements.txt
-```
+退出码：`0` 成功且核验通过；`1` 运行失败；`2` 核验未通过（数字不可用）。
 
-> 若未安装 `pandas` / `openpyxl`，工具仍可正常导出 CSV，仅跳过 Excel 报表。
+## 文档导航
 
-## 使用步骤（Python 工具）
+- 第一次用、要配环境、报错看不懂 → [`docs/使用说明.md`](docs/使用说明.md)
+- 要改代码、加字段、改分类规则 → [`docs/开发说明.md`](docs/开发说明.md)
+- 想弄清核验怎么判、为什么判未通过 → [`docs/核验模块设计.md`](docs/核验模块设计.md)
+- 不想用 Python、只想在 Navicat 里跑 → [`sql/db_stats.sql`](sql/db_stats.sql)
+- 版本变化 → [`CHANGELOG.md`](CHANGELOG.md)
 
-1. 复制配置模板：
-   ```bash
-   copy config.example.ini config.ini
-   ```
-2. 打开 `config.ini`，填写本地数据库的 `user` / `password` / `database`。
-3. 运行统计：
-   ```bash
-   python db_stats.py
-   ```
-4. 控制台输出分类汇总与核验结论；同目录生成：
-   - `table_stats.csv`：每张表的表名、类型、行数、**核验行数**、是否一致、附件字段、非空附件数
-   - `summary.csv`：表总数、总条数、各类表合计、附件总数、核验结论
-   - `{库名}_数据统计结果_时间戳.xlsx`：Excel 报表，含「明细统计」「汇总结果」「**核验差异**」三个工作表
-   - `工作日志/工作日志_时间戳.md`：本次运行的工作日志（自动生成，人工确认栏需补填）
+## 核心口径（改之前先确认）
 
-## 核验模块怎么工作（v3 核心）
+| 项目 | 口径 |
+| --- | --- |
+| 数据总条数 | 所有基础表 `COUNT(*)` 之和（不含视图） |
+| 附件总数量 | 表名以 `_file` 结尾的表，每行记 1 个附件 |
+| 表分类优先级 | `_file` → 附件表；含 `log` → 日志表；含 `_detail` → 明细表；其余 → 业务表 |
 
-核验模块 `verifier.py` 与主程序并行跑同一批表，但走完全独立的第二条路径：
-
-| 环节 | 主程序 | 核验模块 |
-| --- | --- | --- |
-| 表清单 | 自己查一次 `information_schema` | 再独立查一次，做集合差集 |
-| 计数 SQL | `SELECT COUNT(*)` | `SELECT COUNT(1) FROM (SELECT 1 …) AS _deep` |
-| 分类实现 | `classify()` | `classify_independent()`（另一份独立实现） |
-
-三道关卡：
-
-1. **逐表跟随复算**：主程序每统计完一张表，核验模块立刻用另一条 SQL 复算并独立分类（要求 2）。
-2. **查遗漏 / 查重复**：用两边的表清单做差集，主程序没统计到的表记为「遗漏」，由核验侧自己计数并计入核验合计（遗漏量优先相加）；同一张表被统计两次记为「重复」（要求 1）。
-3. **总数比对与重算**：逐表比对 + 合计比对，不一致触发重算，最多 3 轮；仍不相等则判「未通过」，控制台与日志都会明确标注，退出码为 `2`（要求 3）。
-
-差异类型：`遗漏表` / `重复统计` / `条数不一致` / `分类不一致` / `多余表` / `核验失败`。
-
-## 工作日志（每次运行必生成）
-
-`worklog.py` 会在 `工作日志/` 下自动生成 Markdown 报告，内容包括：
-
-- 工作日期、时段、耗时、执行模式、统计库与连接信息
-- 数据总条数、附件总数量、按表类型分布
-- 核验模块工作情况：轮次、遗漏/重复/不一致数量、差异明细、**已在重算中修复的差异**、逐轮过程记录
-- 异常清单、输出产物清单、自动结论
-- **第七节人工确认栏**：是否认可、是否需复核、统计人、日期（必须手工补填）
-
-## 自测（模拟数据，不碰真实库）
-
-```bash
-python tests/run_selftest.py
-```
-
-用 SQLite 内存库造 13 张复杂表（保留字表名、中文名、带空格名、超长名、0 行表、80 列宽表、3 张附件表），
-再注入故障跑 7 个场景：正常 / 少算一条 / 漏表 / 持续报错 / 核验侧失败 / 重复统计 / 分类判错。
-当前结果 24 项检查全部通过，详见 `tests/自测报告.md`。
-
-## 表分类规则
-
-| 类型 | 判定规则 | 示例 |
-| --- | --- | --- |
-| 附件表 | 表名以 `_file` 结尾 | `imp_xxx_file` |
-| 日志表 | 表名含 `log` | `imp_xxx_workflow_log` |
-| 明细表 | 表名含 `_detail` | `imp_xxx_detail_1` |
-| 业务表 | 其余表 | `imp_xxx` |
-
-> 附件数量口径：附件表每一行记为 1 个附件记录。
-
-## 纯 SQL 方案
-
-不想跑 Python 时，可直接在 Navicat 中执行 `db_stats.sql`：
-- **估算版**：基于 `information_schema.TABLE_ROWS`，秒出结果，InnoDB 下为近似值。
-- **精确版**：先执行 `SET SESSION group_concat_max_len = 10240000;`，再用生成语句拼出逐表 `COUNT(*)` 的 SQL，复制结果执行。
-- **存储过程版**：`sp_count_all_rows(库名)` 统计总条数，`sp_count_attach_rows(库名)` 统计附件数。
-
-## 版本记录
-
-### v3.0（核验版）
-- 新增核验模块 `verifier.py`：逐表独立复算（另一条 SQL 路径）、独立分类、目录差集查遗漏与重复、总数比对、最多 3 轮自动重算，修不回来判「未通过」。
-- 主程序改为「统计 → 核验 → 导出 → 写日志」四段式；核验通过后以双方一致的记录导出。
-- 新增 `dbcore.py` 适配层，主程序与核验模块共用同一接口但走不同计数路径；适配层可替换（测试用 SQLite 替身）。
-- 新增 `worklog.py`：每次运行自动生成 Markdown 工作日志，含核验过程与人工确认栏。
-- Excel 增加「核验差异」工作表；明细 CSV 增加「核验行数 / 核验一致」两列。
-- 新增 `tests/` 自测（7 场景 24 项检查全通过）与 `docs/工作流程思维导图.png`。
-
-### v2.0（Excel 导出版）
-- 新增 Excel（.xlsx）报表导出：「明细统计」「汇总结果」双工作表，按内容自适应列宽，文件名带库名与时间戳。
-- 保留原有 CSV 导出；`pandas` / `openpyxl` 为可选依赖，缺失时仅跳过 Excel，不影响 CSV。
-- 新增 `requirements.txt` 依赖清单。
-
-### v1.0（首版）
-- Python 工具：遍历全库表逐表精确 COUNT，按业务/明细/附件/日志分类汇总，导出 CSV 明细与汇总。
-- SQL 脚本：估算查询、精确语句生成、两个统计存储过程。
-- 配置与版本管理：`config.ini` 本地隔离不入库，提供 `config.example.ini` 模板。
+聚合口径集中定义在 `src/sqlcheck/dbcore.py` 顶部常量，改一处全项目生效。

@@ -24,13 +24,14 @@ import sys
 from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, BASE_DIR)
+sys.path.insert(0, os.path.join(BASE_DIR, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import db_stats  # noqa: E402
-from dbcore import classify  # noqa: E402
+from sqlcheck.dbcore import classify  # noqa: E402
+from sqlcheck.stats import VERSION, run  # noqa: E402
+from sqlcheck.verifier import Verifier  # noqa: E402
+
 from fake_db import EXPECTED_TOTALS, FlakyAdapter, build_complex_schema  # noqa: E402
-from verifier import Verifier  # noqa: E402
 
 LOG_DIR = os.path.join(BASE_DIR, "工作日志", "自测记录")
 REPORT = os.path.join(BASE_DIR, "tests", "自测报告.md")
@@ -51,7 +52,7 @@ def check(scenario: str, desc: str, cond: bool, actual: str, expect: str) -> Non
 def s1_normal() -> None:
     print("\nS1 正常复杂库（13 张表：保留字/中文名/带空格/0行/80列宽表/3张附件表）")
     db = build_complex_schema("自测库_正常")
-    summary = db_stats.run(adapter=db, log_dir=LOG_DIR, verbose=False,
+    summary = run(adapter=db, log_dir=LOG_DIR, verbose=False,
                            mode="自测-S1 正常库", excel=False)
     check("S1", "核验结论", summary["passed"], summary["verify"].verdict, "通过")
     check("S1", "表数量", summary["table_count"] == EXPECTED_TOTALS["table_count"],
@@ -72,7 +73,7 @@ def s2_wrong_count() -> None:
     print("\nS2 少算一条（order 表首次 COUNT 少 1，模拟统计抖动）")
     inner = build_complex_schema("自测库_少算")
     db = FlakyAdapter(inner, strict_faults={"order": ["minus1"]})
-    summary = db_stats.run(adapter=db, log_dir=LOG_DIR, verbose=False,
+    summary = run(adapter=db, log_dir=LOG_DIR, verbose=False,
                            mode="自测-S2 少算一条", excel=False)
     v = summary["verify"]
     check("S2", "核验发现不一致", any(m["table"] == "order" for m in v.mismatches)
@@ -89,7 +90,7 @@ def s3_missing_table() -> None:
     print("\nS3 主程序漏表（客户档案 统计时报错，主程序直接跳过该表）")
     inner = build_complex_schema("自测库_漏表")
     db = FlakyAdapter(inner, strict_faults={"客户档案": ["error"]})
-    summary = db_stats.run(adapter=db, log_dir=LOG_DIR, verbose=False,
+    summary = run(adapter=db, log_dir=LOG_DIR, verbose=False,
                            mode="自测-S3 漏表", excel=False)
     v = summary["verify"]
     check("S3", "识别遗漏表", "客户档案" in v.omission_tables, v.omission_tables, "含 客户档案")
@@ -107,7 +108,7 @@ def s4_persistent_failure() -> None:
     print("\nS4 某表持续报错（order 每次都统计失败，重算也救不回来）")
     inner = build_complex_schema("自测库_持续失败")
     db = FlakyAdapter(inner, strict_faults={"order": ["error"] * 8})
-    summary = db_stats.run(adapter=db, log_dir=LOG_DIR, max_rounds=3, verbose=False,
+    summary = run(adapter=db, log_dir=LOG_DIR, max_rounds=3, verbose=False,
                            mode="自测-S4 持续失败", excel=False)
     v = summary["verify"]
     check("S4", "判定未通过", not summary["passed"], v.verdict, "未通过")
@@ -123,7 +124,7 @@ def s5_verify_side_failure() -> None:
     print("\nS5 核验侧持续报错（group_info 复算一直失败）")
     inner = build_complex_schema("自测库_核验失败")
     db = FlakyAdapter(inner, deep_faults={"group_info": ["error"] * 8})
-    summary = db_stats.run(adapter=db, log_dir=LOG_DIR, max_rounds=2, verbose=False,
+    summary = run(adapter=db, log_dir=LOG_DIR, max_rounds=2, verbose=False,
                            mode="自测-S5 核验侧失败", excel=False)
     v = summary["verify"]
     check("S5", "半套数据不算通过", not summary["passed"], v.verdict, "未通过")
@@ -216,7 +217,7 @@ def write_report(total: int, passed: int) -> None:
 
 def main() -> int:
     print("=" * 72)
-    print("SQLCheck v%s 核验模块自测（模拟数据，不连真实库）" % db_stats.VERSION)
+    print("SQLCheck v%s 核验模块自测（模拟数据，不连真实库）" % VERSION)
     print("=" * 72)
 
     s1_normal()

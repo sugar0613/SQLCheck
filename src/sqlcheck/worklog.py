@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 from datetime import datetime
 
-from dbcore import ROLE_LABELS
+from .dbcore import ROLE_LABELS
+from .paths import WORKLOG_DIR
 
 WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -50,7 +51,8 @@ def write_worklog(ctx: dict) -> str:
     env = ctx.get("env", {})
     mode = ctx.get("mode", "正式统计")
 
-    log_dir = ctx.get("log_dir") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "工作日志")
+    log_dir = ctx.get("log_dir") or str(WORKLOG_DIR)
+    log_dir = str(log_dir)
     os.makedirs(log_dir, exist_ok=True)
     filename = f"工作日志_{started.strftime('%Y%m%d_%H%M%S')}.md"
     path = os.path.join(log_dir, filename)

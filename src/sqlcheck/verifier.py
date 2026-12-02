@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from dbcore import ROLE_LABELS, classify, classify_independent
+from .dbcore import ROLE_LABELS, classify, classify_independent
 
 
 @dataclass
