@@ -15,6 +15,9 @@ dbcore —— 数据库访问与统计口径公共层
 
 from __future__ import annotations
 
+import json
+import re
+
 from .config import load_config
 from .safety import GuardedCursor, SqlAuditor
 
@@ -26,6 +29,15 @@ LOG_KEYWORDS = ("log",)
 DETAIL_KEYWORDS = ("_detail",)
 # 附件字段名关键字：列名含任一关键字即认为该列存附件地址/文件名
 ATTACH_COL_KEYWORDS = ("url", "path", "file", "attach", "photo", "image", "img", "pic")
+# 单元格内多个文件的分隔符（英文/中文标点、竖线、顿号、换行）
+FILE_SEPARATORS = (",", "，", ";", "；", "|", "、", "\n", "\r")
+# 视为「空」的占位值：这类值不计数
+EMPTY_TOKENS = {"", "-", "null", "none", "n/a", "na", "[]"}
+
+# 附件计数模式：
+#   file —— 按单元格内的文件个数累加（默认，单行多文件也不会漏）
+#   row  —— 按行累加，一行记 1 个（v3.3 及以前的老口径，保留用于对照）
+ATTACH_COUNT_MODES = ("file", "row")
 
 ROLE_LABELS = {
     "biz": "业务表",
@@ -71,6 +83,83 @@ def pick_attach_columns(columns) -> list:
     return [c for c in columns if any(k in c.lower() for k in ATTACH_COL_KEYWORDS)]
 
 
+def _clean_tokens(tokens) -> int:
+    """统计非空片段个数；"-" / "null" / "[]" 这类占位值不算文件。"""
+    n = 0
+    for token in tokens:
+        s = str(token).strip()
+        if s and s.lower() not in EMPTY_TOKENS:
+            n += 1
+    return n
+
+
+def count_files_in_cell(value) -> int:
+    """
+    一个单元格里到底有几个文件（主程序口径）。
+
+    判定顺序：
+      1. 值以 [ 开头且是合法 JSON 数组 → 元素个数（元素为空/null 不计）
+      2. 合法 JSON 对象 → 记 1 个（对象内部结构不当成多个文件）
+      3. 其余按 FILE_SEPARATORS 切分 → 非空片段个数
+      4. 空值 / "-" / "null" 等占位值 → 0
+
+    说明：文件名本身带逗号这类极端命名无法与分隔符区分，会按多个文件计；
+    这是「文本拼接存多文件」这种存法固有的歧义，报表里同时给出「附件行数」便于人工核对。
+    """
+    if value is None:
+        return 0
+    text = str(value).strip()
+    if not text:
+        return 0
+
+    if text[0] in "[{":
+        try:
+            data = json.loads(text)
+        except Exception:
+            data = None
+        if isinstance(data, list):
+            return _clean_tokens(data)
+        if isinstance(data, dict):
+            return 1
+
+    normalized = text
+    for sep in FILE_SEPARATORS:
+        normalized = normalized.replace(sep, "\x00")
+    return _clean_tokens(normalized.split("\x00"))
+
+
+def count_files_independent(value) -> int:
+    """
+    核验模块专用的独立实现：用正则切分 + 独立的空值判断，不复用主程序那份代码。
+
+    语义与 count_files_in_cell() 一致，但实现路径不同（正则 vs 逐个 replace），
+    任一边写错都会在核验阶段暴露成「附件数不一致」。
+    """
+    if value is None:
+        return 0
+    s = value if isinstance(value, str) else str(value)
+    s = s.strip()
+    if s.lower() in EMPTY_TOKENS:
+        return 0
+
+    if s.startswith("[") and s.endswith("]"):
+        try:
+            arr = json.loads(s)
+        except Exception:
+            arr = None
+        if isinstance(arr, list):
+            return len([x for x in arr if x is not None and str(x).strip().lower() not in EMPTY_TOKENS])
+    if s.startswith("{") and s.endswith("}"):
+        try:
+            if isinstance(json.loads(s), dict):
+                return 1
+        except Exception:
+            pass
+
+    parts = re.split(r"[,，;；|、\r\n]+", s)
+    return len([p for p in (x.strip() for x in parts) if p and p.lower() not in EMPTY_TOKENS])
+
+
 # ==================== 适配层基类 ====================
 
 class BaseAdapter:
@@ -107,6 +196,10 @@ class BaseAdapter:
         raise NotImplementedError
 
     def count_nonempty(self, table: str, column: str) -> int:
+        raise NotImplementedError
+
+    def iter_rows(self, table: str, columns) -> list:
+        """按行取回指定列的原始值，用于解析「一行里有几个文件」。"""
         raise NotImplementedError
 
     def close(self) -> None:
@@ -205,6 +298,20 @@ class MySQLAdapter(BaseAdapter):
                 f"WHERE `{column}` IS NOT NULL AND `{column}` <> ''"
             )
             return int(cur.fetchone()[0])
+
+    def iter_rows(self, table: str, columns) -> list:
+        """
+        取回附件字段的原始值（只 SELECT 指定列，不做任何写操作）。
+
+        只对判定为附件表的表调用，列数一般不超过几个，数据量在文件表规模内。
+        """
+        cols = [c for c in columns if c]
+        if not cols:
+            return []
+        col_sql = ", ".join(f"`{c}`" for c in cols)
+        with self._cursor() as cur:
+            cur.execute(f"SELECT {col_sql} FROM `{table}`")
+            return list(cur.fetchall())
 
     def close(self) -> None:
         if self._conn is not None:

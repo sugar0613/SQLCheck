@@ -90,6 +90,14 @@ class SQLiteAdapter(BaseAdapter):
             ).fetchone()[0]
         )
 
+    def iter_rows(self, table: str, columns) -> list:
+        """按行取回指定列，供「一行里有几个文件」的解析（只读 SELECT）。"""
+        cols = [c for c in (columns or []) if c]
+        if not cols:
+            return []
+        col_sql = ", ".join(f'"{c}"' for c in cols)
+        return list(self._query(f'SELECT {col_sql} FROM "{table}"').fetchall())
+
     # ---------- 造表 ----------
     def create_table(self, name: str, columns: list, row_count: int,
                      payload: dict | None = None) -> None:
@@ -160,6 +168,9 @@ class FlakyAdapter(BaseAdapter):
 
     def count_nonempty(self, table: str, column: str) -> int:
         return self.inner.count_nonempty(table, column)
+
+    def iter_rows(self, table: str, columns) -> list:
+        return self.inner.iter_rows(table, columns)
 
     def count_strict(self, table: str) -> int:
         self.calls["strict"] += 1
@@ -236,4 +247,56 @@ EXPECTED_TOTALS = {
     "table_count": 13,
     "total_rows": 120 + 7 + 0 + 35 + 9 + 5 + 18 + 12 + 6 + 0 + 40 + 200 + 3,  # 455
     "attach_rows": 12 + 6 + 0,  # 18
+}
+
+
+def build_multi_file_schema(db_name: str = "多文件库", path: str | None = None) -> SQLiteAdapter:
+    """
+    专门造「单行多文件」的附件表，用来验证附件数口径（v3.4）：
+
+      imp_multi_file  单附件列，行内混着逗号 / 分号 / 竖线 / JSON 数组 / 空值
+      imp_pair_file   双附件列（文件名 + 地址），同一个文件在两列里都出现
+      imp_kongbiao_file  0 行的附件表
+    """
+    db = SQLiteAdapter(db_name, path=path)
+    file_cols = [("id", "INTEGER"), ("biz_id", "INTEGER"),
+                 ("file_name", "TEXT"), ("file_url", "TEXT"), ("create_time", "TEXT")]
+
+    db.create_table("imp_multi_file",
+                    [("id", "INTEGER"), ("biz_id", "INTEGER"),
+                     ("file_name", "TEXT"), ("create_time", "TEXT")], 0)
+    multi_rows = [
+        (1, 1, "a.jpg,b.jpg,c.jpg", "2026-01-01"),           # 3 个
+        (2, 1, "x.png", "2026-01-01"),                       # 1 个
+        (3, 1, None, "2026-01-01"),                          # 0 个
+        (4, 2, '["p.jpg","q.jpg"]', "2026-01-02"),           # 2 个（JSON 数组）
+        (5, 2, "m.pdf;n.pdf", "2026-01-02"),                 # 2 个（分号）
+        (6, 2, "a.jpg;b.jpg|c.jpg", "2026-01-03"),           # 3 个（分号+竖线混用）
+        (7, 3, "", "2026-01-03"),                            # 0 个（空串）
+        (8, 3, "单文件.jpg", "2026-01-03"),                   # 1 个
+    ]
+    db.conn.executemany(
+        'INSERT INTO "imp_multi_file" ("id","biz_id","file_name","create_time") '
+        'VALUES (?,?,?,?)', multi_rows)
+
+    db.create_table("imp_pair_file", file_cols, 0)
+    pair_rows = [
+        (1, 1, "a.jpg,b.jpg", "/upload/a.jpg,/upload/b.jpg", "2026-01-01"),
+        (2, 1, "c.jpg", "/upload/c.jpg", "2026-01-02"),
+        (3, 2, None, None, "2026-01-03"),
+    ]
+    db.conn.executemany(
+        'INSERT INTO "imp_pair_file" ("id","biz_id","file_name","file_url","create_time") '
+        'VALUES (?,?,?,?,?)', pair_rows)
+
+    db.create_table("imp_kongbiao_file", file_cols, 0)
+    db.conn.commit()
+    return db
+
+
+# 单行多文件场景的期望值（文件个数 / 行数 / 有附件行数 / 单行多文件行数）
+MULTI_FILE_EXPECTED = {
+    "imp_multi_file": {"files": 12, "rows": 8, "filled": 6, "multi": 4},
+    "imp_pair_file": {"files": 3, "rows": 3, "filled": 2, "multi": 1},
+    "imp_kongbiao_file": {"files": 0, "rows": 0, "filled": 0, "multi": 0},
 }

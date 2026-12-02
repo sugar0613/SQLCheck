@@ -41,7 +41,8 @@ BRANCHES = [
             "主程序独立读一次表目录",
             "逐表 COUNT(*) 取精确条数",
             "按业务/明细/附件/日志分类",
-            "汇总数据总条数与 _file 附件数",
+            "汇总数据总条数与附件文件数",
+            "附件按单元格解析，单行多文件逐个算",
         ],
     },
     {
@@ -56,6 +57,7 @@ BRANCHES = [
             "每统计完一张表 → 立即独立复算",
             "走 COUNT(1) 子查询，另一条 SQL 路径",
             "独立分类函数再判一次表类型",
+            "附件数用另一份解析实现复算",
             "目录差集查遗漏 + 查重复统计",
             "总数比对：不一致则重算（≤3 轮）",
             "仍不相等 → 判「未通过」不输出错数",
@@ -128,7 +130,7 @@ def main() -> None:
     box = [cx - CENTER_W // 2, cy - CENTER_H // 2, cx + CENTER_W // 2, cy + CENTER_H // 2]
     d.rounded_rectangle([box[0] + 6, box[1] + 8, box[2] + 6, box[3] + 8], radius=26, fill=(214, 221, 231))
     rounded(d, box, 26, (31, 58, 95))
-    d.text((cx, cy - 34), "SQLCheck v3.3", font=f_center, fill=(255, 255, 255), anchor="mm")
+    d.text((cx, cy - 34), "SQLCheck v3.4", font=f_center, fill=(255, 255, 255), anchor="mm")
     d.text((cx, cy + 22), "数据库条数 + 附件数量统计", font=f_center_sub, fill=(206, 222, 245), anchor="mm")
     d.text((cx, cy + 62), "统计 · 核验 · 只读 · 留痕", font=f_center_sub, fill=(160, 186, 220), anchor="mm")
 
@@ -182,7 +184,7 @@ def main() -> None:
            "流程要点：先定表范围（单表 / 批量 / 前缀 / 排除）→ 主程序统计 → 核验模块复算比对 → "
            "只读防线拦截审计 → 通过才输出 → 落地工作日志",
            font=f_foot, fill=MUTED, anchor="lm")
-    d.text((W - 120, H - 58), "SQLCheck v3.3 · 工作流程思维导图",
+    d.text((W - 120, H - 58), "SQLCheck v3.4 · 工作流程思维导图",
            font=f_foot, fill=MUTED, anchor="rm")
 
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
@@ -192,3 +194,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

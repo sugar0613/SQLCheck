@@ -19,9 +19,16 @@ sqlcheck —— 数据库数据量与附件统计工具
     mindmap    思维导图绘制
 """
 
-__version__ = "3.3.0"
+__version__ = "3.4.0"
 
-from .dbcore import BaseAdapter, MySQLAdapter, classify, classify_independent  # noqa: E402,F401
+from .dbcore import (  # noqa: E402,F401
+    BaseAdapter,
+    MySQLAdapter,
+    classify,
+    classify_independent,
+    count_files_in_cell,
+    count_files_independent,
+)
 from .selector import TableSelector  # noqa: E402,F401
 from .stats import VERSION, build_record, run  # noqa: E402,F401
 from .verifier import Verifier, VerifyResult  # noqa: E402,F401
@@ -38,4 +45,6 @@ __all__ = [
     "VerifyResult",
     "classify",
     "classify_independent",
+    "count_files_in_cell",
+    "count_files_independent",
 ]

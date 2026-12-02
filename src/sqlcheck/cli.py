@@ -8,6 +8,7 @@ cli —— 命令行入口
     python run.py list --prefix imp_     # 只看筛选结果，不统计（只读查表清单）
     python run.py selftest      # 跑自测（SQLite 替身，不连真实库）
     python run.py filtertest    # 跑筛选功能测试（SQLite 替身）
+    python run.py attachtest    # 跑单行多文件（附件数）测试
     python run.py readonly      # 跑只读红线测试
     python run.py mindmap       # 重新生成思维导图 PNG
     python run.py version
@@ -87,6 +88,7 @@ def _cmd_stats(args) -> int:
         excel=not args.no_excel,
         mode=args.mode,
         selector=selector,
+        attach_mode=args.attach_mode,
     )
     if not summary.get("ok"):
         reason = summary.get("reason")
@@ -150,6 +152,10 @@ def _cmd_filtertest(args) -> int:
     return _run_test_script("test_selector.py", "筛选测试")
 
 
+def _cmd_attachtest(args) -> int:
+    return _run_test_script("test_attach_files.py", "附件多文件测试")
+
+
 def _cmd_readonly(args) -> int:
     return _run_test_script("test_readonly.py", "只读测试")
 
@@ -183,6 +189,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_stats.add_argument("--max-rounds", type=int, default=3,
                          help="核验不通过时的重算轮数上限（默认 3）")
     p_stats.add_argument("--mode", default="正式统计", help="写入工作日志的执行模式备注")
+    p_stats.add_argument("--attach-mode", choices=["file", "row"], default="file",
+                         help="附件计数口径：file=按单元格文件个数（默认，单行多文件也逐个算）；"
+                              "row=按附件表行数（v3.3 老口径，一行记 1 个）")
     _add_filter_args(p_stats)
     p_stats.set_defaults(func=_cmd_stats)
 
@@ -195,6 +204,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_filter = sub.add_parser("filtertest", help="跑表范围筛选测试（模拟数据，不连真实库）")
     p_filter.set_defaults(func=_cmd_filtertest)
+
+    p_attach = sub.add_parser("attachtest", help="跑单行多文件（附件数）测试（模拟数据，不连真实库）")
+    p_attach.set_defaults(func=_cmd_attachtest)
 
     p_ro = sub.add_parser("readonly", help="跑只读红线测试（证明不改库、不留痕）")
     p_ro.set_defaults(func=_cmd_readonly)

@@ -133,14 +133,30 @@ def write_worklog(ctx: dict) -> str:
 
     # ---------- 主程序结果 ----------
     lines.append("\n## 三、主程序统计结果\n")
+    stats = ctx.get("attach_stats") or {}
+    attach_mode = stats.get("mode", "row")
     lines.append(_md_table(
         ["指标", "数值", "单位"],
         [
             ["表总数", _fmt(ctx["table_count"]), "张"],
             ["数据总条数（所有表精确合计）", _fmt(ctx["total_all"]), "条"],
-            ["附件总数量（_file 表行数合计）", _fmt(ctx["attach_total"]), "个"],
+            ["附件计数方式",
+             "按单元格文件个数（单行多文件逐个数）" if attach_mode == "file"
+             else "按附件表行数（一行记 1 个）", ""],
+            ["附件总数量（文件个数）", _fmt(ctx["attach_total"]), "个"],
+            ["附件行数合计", _fmt(stats.get("rows", 0)), "行"],
+            ["其中单行多文件行数", _fmt(stats.get("multi_rows", 0)), "行"],
+            ["有附件行数（至少 1 个文件）", _fmt(stats.get("filled", 0)), "行"],
         ],
     ))
+    lines.append(
+        "\n> 附件口径说明：附件表 = 表名以 `_file` 结尾的表。v3.4 起「附件总数量」按"
+        "**单元格内的文件个数**累加：逗号、中文逗号、分号、竖线、顿号、换行分隔，"
+        "或 JSON 数组（如 `[\"a.jpg\",\"b.jpg\"]`）都按多个文件计；"
+        "同一行有多个附件字段（如 `file_name` + `file_url`）时取最大值，"
+        "避免把同一个文件的名字和地址算成两个。若某张表确实是一行一个文件，"
+        "则文件个数与行数相等。"
+    )
 
     lines.append("\n### 按表类型分布\n")
     role_rows = ctx["role_rows"]
@@ -166,6 +182,7 @@ def write_worklog(ctx: dict) -> str:
             ["累计遗漏数据量", f"{_fmt(verify.omitted_rows)} 条"],
             ["重复统计表数量", f"{_fmt(len(verify.duplicates))} 张"],
             ["条数不一致表数量", f"{_fmt(len(verify.mismatches))} 张"],
+            ["附件数不一致表数量", f"{_fmt(len(verify.attach_mismatches))} 张"],
             ["分类不一致表数量", f"{_fmt(len(verify.role_mismatches))} 张"],
             ["多余表数量", f"{_fmt(len(verify.extra))} 张"],
             ["主程序失败表数量", f"{_fmt(len(verify.failed_tables))} 张"],
@@ -248,7 +265,7 @@ def write_worklog(ctx: dict) -> str:
         lines.append(
             scope_note +
             f"主程序与核验模块数据一致：共 {_fmt(ctx['table_count'])} 张表、"
-            f"{_fmt(ctx['total_all'])} 条数据、{_fmt(ctx['attach_total'])} 个附件，"
+            f"{_fmt(ctx['total_all'])} 条数据、{_fmt(ctx['attach_total'])} 个附件文件，"
             f"经 {verify.rounds} 轮核验无遗漏、无重复、无差异，数据可作为正式口径使用。"
         )
     else:
@@ -259,6 +276,8 @@ def write_worklog(ctx: dict) -> str:
             reasons.append(f"重复 {len(verify.duplicates)} 张")
         if verify.mismatches:
             reasons.append(f"条数不一致 {len(verify.mismatches)} 张")
+        if verify.attach_mismatches:
+            reasons.append(f"附件数不一致 {len(verify.attach_mismatches)} 张")
         if verify.role_mismatches:
             reasons.append(f"分类不一致 {len(verify.role_mismatches)} 张")
         if verify.extra:

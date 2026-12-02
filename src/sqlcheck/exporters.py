@@ -23,23 +23,30 @@ def export_csv(final_records, result, role_rows, role_count,
                total_all, attach_total,
                table_csv: Path | str = TABLE_CSV,
                summary_csv: Path | str = SUMMARY_CSV,
-               scope: dict | None = None) -> tuple[Path, Path]:
+               scope: dict | None = None,
+               attach_stats: dict | None = None) -> tuple[Path, Path]:
     """导出明细与汇总两张 CSV（明细带核验行数，一眼看出两边是否一致）。"""
     table_csv, summary_csv = Path(table_csv), Path(summary_csv)
     table_csv.parent.mkdir(parents=True, exist_ok=True)
     summary_csv.parent.mkdir(parents=True, exist_ok=True)
     obs = result.observations
+    stats = attach_stats or {"files": attach_total, "rows": 0, "multi_rows": 0,
+                             "filled": 0, "mode": "row"}
 
     with open(table_csv, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         writer.writerow(["序号", "表名", "表类型", "行数", "核验行数", "核验一致",
-                         "字段数", "附件字段", "附件字段非空行数"])
+                         "附件文件数", "附件行数", "单行多文件行数",
+                         "字段数", "附件字段", "有附件行数"])
         for idx, r in enumerate(final_records, start=1):
             v = (obs.get(r["table"]) or {}).get("rows")
             same = "是" if v == r["rows"] else "否"
             writer.writerow([
                 idx, r["table"], ROLE_LABELS[r["role"]], r["rows"],
                 v if v is not None else "-", same,
+                r.get("attach_files", 0) if r["role"] == "attach" else "",
+                r.get("attach_rows", "") if r["role"] == "attach" else "",
+                r.get("multi_file_rows", "") if r["role"] == "attach" else "",
                 r.get("columns", "-"), r.get("attach_cols", ""), r.get("attach_filled", 0),
             ])
 
@@ -58,7 +65,13 @@ def export_csv(final_records, result, role_rows, role_count,
         for role in ("biz", "detail", "attach", "log"):
             writer.writerow([f"{ROLE_LABELS[role]}行数", role_rows[role], "条"])
             writer.writerow([f"{ROLE_LABELS[role]}数量", role_count[role], "张"])
-        writer.writerow(["附件总数量（_file 表行数合计）", attach_total, "个"])
+        writer.writerow(["附件计数方式",
+                         "按单元格文件个数（单行多文件逐个数）" if stats.get("mode") == "file"
+                         else "按附件表行数（一行记 1 个）", ""])
+        writer.writerow(["附件总数量（文件个数）", attach_total, "个"])
+        writer.writerow(["附件行数合计", stats.get("rows", 0), "行"])
+        writer.writerow(["其中单行多文件行数", stats.get("multi_rows", 0), "行"])
+        writer.writerow(["有附件行数", stats.get("filled", 0), "行"])
         writer.writerow(["核验结论", result.verdict, ""])
         writer.writerow(["核验轮次", result.rounds, "轮"])
         writer.writerow(["主程序合计", result.main_total, "条"])
@@ -66,6 +79,7 @@ def export_csv(final_records, result, role_rows, role_count,
         writer.writerow(["遗漏表数量", len(result.missing), "张"])
         writer.writerow(["重复表数量", len(result.duplicates), "张"])
         writer.writerow(["不一致表数量", len(result.mismatches), "张"])
+        writer.writerow(["附件数不一致表数量", len(result.attach_mismatches), "张"])
 
     return table_csv, summary_csv
 
@@ -73,7 +87,8 @@ def export_csv(final_records, result, role_rows, role_count,
 def export_excel(final_records, result, role_rows, role_count,
                  total_all, attach_total, database: str,
                  output_dir: Path | str = OUTPUT_DIR,
-                 scope: dict | None = None) -> Path | None:
+                 scope: dict | None = None,
+                 attach_stats: dict | None = None) -> Path | None:
     """导出 Excel；未安装 pandas/openpyxl 时返回 None（不影响 CSV）。"""
     try:
         import pandas as pd
@@ -81,6 +96,8 @@ def export_excel(final_records, result, role_rows, role_count,
         print("未安装 pandas/openpyxl，跳过 Excel 导出（CSV 已正常生成）。")
         return None
 
+    stats = attach_stats or {"files": attach_total, "rows": 0, "multi_rows": 0,
+                             "filled": 0, "mode": "row"}
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     time_str = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -90,6 +107,7 @@ def export_excel(final_records, result, role_rows, role_count,
     detail_rows = []
     for idx, r in enumerate(final_records, start=1):
         v = (obs.get(r["table"]) or {}).get("rows")
+        is_attach = r["role"] == "attach"
         detail_rows.append({
             "序号": idx,
             "表名": r["table"],
@@ -97,9 +115,12 @@ def export_excel(final_records, result, role_rows, role_count,
             "行数": r["rows"],
             "核验行数": v,
             "核验一致": "是" if v == r["rows"] else "否",
+            "附件文件数": r.get("attach_files", 0) if is_attach else None,
+            "附件行数": r.get("attach_rows") if is_attach else None,
+            "单行多文件行数": r.get("multi_file_rows") if is_attach else None,
             "字段数": r.get("columns", "-"),
             "附件字段": r.get("attach_cols", ""),
-            "附件字段非空行数": r.get("attach_filled", 0),
+            "有附件行数": r.get("attach_filled", 0),
         })
 
     summary_rows = []
@@ -114,7 +135,13 @@ def export_excel(final_records, result, role_rows, role_count,
     summary_rows += [
         {"统计项": "表总数", "数值": len(final_records), "单位": "张"},
         {"统计项": "所有表数据总条数（精确）", "数值": total_all, "单位": "条"},
-        {"统计项": "附件总数量（_file 表行数合计）", "数值": attach_total, "单位": "个"},
+        {"统计项": "附件计数方式",
+         "数值": "按单元格文件个数（单行多文件逐个数）" if stats.get("mode") == "file"
+                  else "按附件表行数（一行记 1 个）", "单位": ""},
+        {"统计项": "附件总数量（文件个数）", "数值": attach_total, "单位": "个"},
+        {"统计项": "附件行数合计", "数值": stats.get("rows", 0), "单位": "行"},
+        {"统计项": "其中单行多文件行数", "数值": stats.get("multi_rows", 0), "单位": "行"},
+        {"统计项": "有附件行数", "数值": stats.get("filled", 0), "单位": "行"},
         {"统计项": "核验结论", "数值": result.verdict, "单位": ""},
         {"统计项": "核验轮次", "数值": result.rounds, "单位": "轮"},
         {"统计项": "主程序合计条数", "数值": result.main_total, "单位": "条"},
@@ -122,6 +149,7 @@ def export_excel(final_records, result, role_rows, role_count,
         {"统计项": "遗漏表数量", "数值": len(result.missing), "单位": "张"},
         {"统计项": "重复表数量", "数值": len(result.duplicates), "单位": "张"},
         {"统计项": "条数不一致表数量", "数值": len(result.mismatches), "单位": "张"},
+        {"统计项": "附件数不一致表数量", "数值": len(result.attach_mismatches), "单位": "张"},
     ]
     for role in ("biz", "detail", "attach", "log"):
         summary_rows.append({"统计项": f"{ROLE_LABELS[role]}行数", "数值": role_rows[role], "单位": "条"})

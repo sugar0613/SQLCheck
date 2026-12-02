@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .dbcore import ROLE_LABELS, classify, classify_independent
+from .dbcore import ROLE_LABELS, classify, classify_independent, count_files_independent
 
 
 @dataclass
@@ -50,6 +50,7 @@ class Issue:
             "missing": "遗漏表",
             "duplicate": "重复统计",
             "count_mismatch": "条数不一致",
+            "attach_mismatch": "附件数不一致",
             "role_mismatch": "分类不一致",
             "extra": "多余表",
             "verify_error": "核验失败",
@@ -71,11 +72,13 @@ class VerifyResult:
     missing: list = field(default_factory=list)
     duplicates: list = field(default_factory=list)
     mismatches: list = field(default_factory=list)
+    attach_mismatches: list = field(default_factory=list)
     role_mismatches: list = field(default_factory=list)
     extra: list = field(default_factory=list)
     failed_tables: list = field(default_factory=list)
     records: list = field(default_factory=list)
     observations: dict = field(default_factory=dict)
+    attach_observations: dict = field(default_factory=dict)
     events: list = field(default_factory=list)
     catalog_size: int = 0
 
@@ -87,14 +90,16 @@ class VerifyResult:
 class Verifier:
     """数据核验模块。主程序持有一个实例，逐表喂数据，最后取结论。"""
 
-    def __init__(self, adapter, max_rounds: int = 3, selector=None):
+    def __init__(self, adapter, max_rounds: int = 3, selector=None, attach_mode: str = "file"):
         self.adapter = adapter
         self.max_rounds = max(1, int(max_rounds))
         self.selector = selector            # 表范围（None = 全库），核验必须与主程序同一范围
+        self.attach_mode = attach_mode      # 附件口径：file=按文件个数 / row=按行
         self.catalog: list = []          # 独立拿到的表目录快照（已按范围筛选）
         self.raw_catalog: list = []      # 库内全部表（未筛选），用于日志说明
         self.excluded: list = []         # 被用户主动排除的表 + 原因
         self.observations: dict = {}     # 表名 -> {rows, role, main_rows, main_role, at}
+        self.attach_observations: dict = {}  # 附件表 -> {files, main_files, error, at}
         self.main_failures: dict = {}    # 主程序统计失败的表 -> 错误信息
         self.events: list = []
 
@@ -148,6 +153,42 @@ class Verifier:
         self.main_failures[table] = error
         self.events.append(f"主程序统计失败：{table} -> {error}")
 
+    # ---------------- 附件数独立复算（v3.4） ----------------
+    def observe_attach(self, table: str, main_files: int, columns) -> int | None:
+        """
+        主程序算完一张附件表的文件数后立即调用，核验侧用另一份实现复算。
+
+        主程序与核验侧的差别：
+          - 解析函数不同：count_files_in_cell()（逐个 replace） vs count_files_independent()（正则）
+          - 取数方式不同：主程序随统计流程一次取回，核验侧单独再 SELECT 一遍
+        两边都能算错同一处的概率很低，不一致就会被记为「附件数不一致」。
+        """
+        entry = {
+            "files": None,
+            "main_files": main_files,
+            "at": datetime.now().strftime("%H:%M:%S"),
+            "error": None,
+        }
+        try:
+            entry["files"] = self._recount_attach(table, columns)
+        except Exception as exc:  # 核验侧自身失败也要留痕
+            entry["error"] = str(exc)
+            self.events.append(f"附件数复算失败：{table} -> {exc}")
+        self.attach_observations[table] = entry
+        return entry["files"]
+
+    def _recount_attach(self, table: str, columns) -> int:
+        """按附件口径独立算一遍文件数。"""
+        if self.attach_mode != "file":
+            return int(self.adapter.count_deep(table))
+        cols = [c for c in (columns or []) if c]
+        if not cols:
+            return 0
+        total = 0
+        for row in self.adapter.iter_rows(table, cols):
+            total += max((count_files_independent(v) for v in row), default=0)
+        return total
+
     # ---------------- 要求3：总数对比 + 不一致重算 ----------------
     def finalize(self, main_records: list, rebuild_record=None) -> VerifyResult:
         """
@@ -188,7 +229,7 @@ class Verifier:
                     omission_seen.setdefault(t, int(entry["rows"]))
 
             # ---- 逐表比对条数与分类 ----
-            mismatches, role_mismatches = [], []
+            mismatches, role_mismatches, attach_mismatches = [], [], []
             for t in self.catalog:
                 if t in missing:
                     continue
@@ -222,10 +263,44 @@ class Verifier:
                         }
                     )
 
+                # ---- 附件表：核对「文件个数」----
+                if main_map[t].get("role") == "attach":
+                    cols = [c for c in str(main_map[t].get("attach_cols") or "").split(",") if c]
+                    a_obs = self.attach_observations.get(t)
+                    if a_obs is None or a_obs.get("files") is None:
+                        try:
+                            files = self._recount_attach(t, cols)
+                            err = None
+                        except Exception as exc:
+                            files, err = None, str(exc)
+                            self.events.append(f"附件数复算失败：{t} -> {exc}")
+                        a_obs = a_obs or {"main_files": main_map[t].get("attach_files")}
+                        a_obs["files"] = files
+                        a_obs["error"] = err
+                        a_obs.setdefault("at", datetime.now().strftime("%H:%M:%S"))
+                        self.attach_observations[t] = a_obs
+                    main_files = int(main_map[t].get("attach_files") or 0)
+                    if a_obs.get("files") is None:
+                        attach_mismatches.append(
+                            {"table": t, "main": main_files, "verify": None,
+                             "diff": 0, "error": a_obs.get("error") or "复算失败"}
+                        )
+                    elif int(a_obs["files"]) != main_files:
+                        attach_mismatches.append(
+                            {
+                                "table": t,
+                                "main": main_files,
+                                "verify": int(a_obs["files"]),
+                                "diff": int(a_obs["files"]) - main_files,
+                                "error": None,
+                            }
+                        )
+
             issues = self._build_issues(
                 missing, duplicates, mismatches, role_mismatches, extra,
                 verify_errors=[t for t in self.catalog
                                if self.observations.get(t, {}).get("rows") is None],
+                attach_mismatches=attach_mismatches,
             )
             if issues:
                 history_issues.extend(issues)
@@ -244,12 +319,14 @@ class Verifier:
             passed = (
                 not missing and not duplicates and not mismatches
                 and not role_mismatches and not extra and all_covered
+                and not attach_mismatches
             )
 
             self.events.append(
                 f"第 {rounds} 轮核验：目录 {len(self.catalog)} 张 / 主程序 {len(main_map)} 张 / "
                 f"主程序合计 {main_total} 条 / 核验合计 {verify_total} 条 / "
-                f"遗漏 {len(missing)} / 重复 {len(duplicates)} / 不一致 {len(mismatches)} -> "
+                f"遗漏 {len(missing)} / 重复 {len(duplicates)} / 不一致 {len(mismatches)} / "
+                f"附件数不一致 {len(attach_mismatches)} -> "
                 f"{'通过' if passed else '不通过'}"
             )
 
@@ -257,7 +334,8 @@ class Verifier:
                 break
 
             # ---- 重新统计：遗漏表回补、不一致表双路重算 ----
-            self._repair(missing, mismatches, records, rebuild_record)
+            self._repair(missing, mismatches, records, rebuild_record,
+                         attach_mismatches=attach_mismatches)
 
         # ---- 结论 ----
         if passed:
@@ -278,11 +356,13 @@ class Verifier:
             missing=missing,
             duplicates=duplicates,
             mismatches=mismatches,
+            attach_mismatches=attach_mismatches,
             role_mismatches=role_mismatches,
             extra=extra,
             failed_tables=[t for t in self.main_failures],
             records=records,
             observations=self.observations,
+            attach_observations=dict(self.attach_observations),
             events=list(self.events),
             catalog_size=len(self.catalog),
         )
@@ -303,7 +383,7 @@ class Verifier:
 
     @staticmethod
     def _build_issues(missing, duplicates, mismatches, role_mismatches, extra,
-                      verify_errors=None) -> list:
+                      verify_errors=None, attach_mismatches=None) -> list:
         issues = []
         for t in missing:
             issues.append(Issue("missing", t, "主程序未统计到该表，已由核验模块补算"))
@@ -323,6 +403,13 @@ class Verifier:
             issues.append(
                 Issue("role_mismatch", m["table"], f"主程序判定 {m['main']} / 核验判定 {m['verify']}")
             )
+        for m in (attach_mismatches or []):
+            if m.get("error"):
+                detail = f"附件数无法复算：{m['error']}"
+            else:
+                detail = f"主程序 {m['main']} 个文件 / 核验 {m['verify']} 个，差 {m['diff']:+d} 个"
+            issues.append(Issue("attach_mismatch", m["table"], detail,
+                                main_rows=m.get("main"), verify_rows=m.get("verify")))
         for t in extra:
             issues.append(Issue("extra", t, "库目录中不存在该表，疑似脏记录"))
         for t in (verify_errors or []):
@@ -331,9 +418,13 @@ class Verifier:
             )
         return issues
 
-    def _repair(self, missing, mismatches, records, rebuild_record) -> None:
-        """重新统计：遗漏表回补、不一致表重跑主口径与核验口径。"""
+    def _repair(self, missing, mismatches, records, rebuild_record,
+                attach_mismatches=None) -> None:
+        """重新统计：遗漏表回补、不一致表（条数/附件数）重跑主口径与核验口径。"""
         targets = list(missing) + [m["table"] for m in mismatches]
+        for m in (attach_mismatches or []):
+            if m["table"] not in targets:
+                targets.append(m["table"])
         if not targets:
             return
         self.events.append(f"触发重新统计：{len(targets)} 张表 -> {', '.join(targets[:8])}"
@@ -372,3 +463,19 @@ class Verifier:
             entry.setdefault("role", classify_independent(t))
             entry["at"] = datetime.now().strftime("%H:%M:%S")
             self.observations[t] = entry
+
+            # 3) 附件数按新记录重算一遍（列名用重算后的记录，避免沿用旧列清单）
+            if new_rec is not None and new_rec.get("role") == "attach":
+                cols = [c for c in str(new_rec.get("attach_cols") or "").split(",") if c]
+                try:
+                    files = self._recount_attach(t, cols)
+                    err = None
+                except Exception as exc:
+                    files, err = None, str(exc)
+                    self.events.append(f"附件数重算失败：{t} -> {exc}")
+                self.attach_observations[t] = {
+                    "files": files,
+                    "main_files": new_rec.get("attach_files"),
+                    "error": err,
+                    "at": datetime.now().strftime("%H:%M:%S"),
+                }
