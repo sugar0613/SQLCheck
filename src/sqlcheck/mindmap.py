@@ -31,17 +31,17 @@ BRANCHES = [
     {
         "side": "left", "y": 330, "color": (46, 134, 222),
         "title": "① 输入与配置",
-        "leaves": ["config.ini：主机 / 端口 / 账号", "库名（如 lcgsbackup）", "字符集 utf8mb4"],
+        "leaves": ["config.ini：主机 / 端口 / 账号", "库名（如 lcgsbackup）", "表筛选：单表 / 批量 / 前缀 / 排除", "字符集 utf8mb4"],
     },
     {
         "side": "left", "y": 820, "color": (22, 160, 133),
         "title": "② 主统计流程",
         "leaves": [
-            "独立读取全库表目录",
+            "先按筛选规则定参与表清单",
+            "主程序独立读一次表目录",
             "逐表 COUNT(*) 取精确条数",
             "按业务/明细/附件/日志分类",
-            "汇总数据总条数",
-            "汇总 _file 表附件数量",
+            "汇总数据总条数与 _file 附件数",
         ],
     },
     {
@@ -68,7 +68,7 @@ BRANCHES = [
             "全部 SQL 先过白名单：SELECT/SHOW",
             "写关键字命中 → 客户端直接拦截",
             "游标级 GuardedCursor，绕不过去",
-            "逐条审计 + 日志第六节留证",
+            "逐条审计 + 日志第七节留证",
             "只读测试 29 项：库文件哈希不变",
         ],
     },
@@ -128,7 +128,7 @@ def main() -> None:
     box = [cx - CENTER_W // 2, cy - CENTER_H // 2, cx + CENTER_W // 2, cy + CENTER_H // 2]
     d.rounded_rectangle([box[0] + 6, box[1] + 8, box[2] + 6, box[3] + 8], radius=26, fill=(214, 221, 231))
     rounded(d, box, 26, (31, 58, 95))
-    d.text((cx, cy - 34), "SQLCheck v3.2", font=f_center, fill=(255, 255, 255), anchor="mm")
+    d.text((cx, cy - 34), "SQLCheck v3.3", font=f_center, fill=(255, 255, 255), anchor="mm")
     d.text((cx, cy + 22), "数据库条数 + 附件数量统计", font=f_center_sub, fill=(206, 222, 245), anchor="mm")
     d.text((cx, cy + 62), "统计 · 核验 · 只读 · 留痕", font=f_center_sub, fill=(160, 186, 220), anchor="mm")
 
@@ -179,10 +179,10 @@ def main() -> None:
     # ---------------- 页脚 ----------------
     d.line([(120, H - 92), (W - 120, H - 92)], fill=(222, 228, 236), width=2)
     d.text((120, H - 58),
-           "流程要点：主程序统计 → 核验模块逐表复算比对 → 只读防线拦截与审计 → "
-           "通过才输出正式数字 → 同时落地工作日志",
+           "流程要点：先定表范围（单表 / 批量 / 前缀 / 排除）→ 主程序统计 → 核验模块复算比对 → "
+           "只读防线拦截审计 → 通过才输出 → 落地工作日志",
            font=f_foot, fill=MUTED, anchor="lm")
-    d.text((W - 120, H - 58), "SQLCheck v3.2 · 工作流程思维导图",
+    d.text((W - 120, H - 58), "SQLCheck v3.3 · 工作流程思维导图",
            font=f_foot, fill=MUTED, anchor="rm")
 
     DOCS_DIR.mkdir(parents=True, exist_ok=True)

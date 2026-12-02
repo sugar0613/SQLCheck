@@ -22,9 +22,12 @@ from .paths import OUTPUT_DIR, SUMMARY_CSV, TABLE_CSV
 def export_csv(final_records, result, role_rows, role_count,
                total_all, attach_total,
                table_csv: Path | str = TABLE_CSV,
-               summary_csv: Path | str = SUMMARY_CSV) -> tuple[Path, Path]:
+               summary_csv: Path | str = SUMMARY_CSV,
+               scope: dict | None = None) -> tuple[Path, Path]:
     """导出明细与汇总两张 CSV（明细带核验行数，一眼看出两边是否一致）。"""
     table_csv, summary_csv = Path(table_csv), Path(summary_csv)
+    table_csv.parent.mkdir(parents=True, exist_ok=True)
+    summary_csv.parent.mkdir(parents=True, exist_ok=True)
     obs = result.observations
 
     with open(table_csv, "w", newline="", encoding="utf-8-sig") as f:
@@ -43,6 +46,13 @@ def export_csv(final_records, result, role_rows, role_count,
     with open(summary_csv, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         writer.writerow(["统计项", "数值", "单位"])
+        if scope:
+            # 范围行放最前面：拿到表先确认这是全库还是子集，避免误当全库口径
+            writer.writerow(["统计范围", scope.get("范围说明", "-"), ""])
+            writer.writerow(["范围来源", scope.get("来源", "-"), ""])
+            writer.writerow(["库内表总数", scope.get("库内表数", "-"), "张"])
+            writer.writerow(["参与统计表数", scope.get("参与统计表数", "-"), "张"])
+            writer.writerow(["未参与统计表数", scope.get("未参与表数", "-"), "张"])
         writer.writerow(["表总数", len(final_records), "张"])
         writer.writerow(["所有表数据总条数（精确）", total_all, "条"])
         for role in ("biz", "detail", "attach", "log"):
@@ -62,7 +72,8 @@ def export_csv(final_records, result, role_rows, role_count,
 
 def export_excel(final_records, result, role_rows, role_count,
                  total_all, attach_total, database: str,
-                 output_dir: Path | str = OUTPUT_DIR) -> Path | None:
+                 output_dir: Path | str = OUTPUT_DIR,
+                 scope: dict | None = None) -> Path | None:
     """导出 Excel；未安装 pandas/openpyxl 时返回 None（不影响 CSV）。"""
     try:
         import pandas as pd
@@ -91,7 +102,16 @@ def export_excel(final_records, result, role_rows, role_count,
             "附件字段非空行数": r.get("attach_filled", 0),
         })
 
-    summary_rows = [
+    summary_rows = []
+    if scope:
+        summary_rows += [
+            {"统计项": "统计范围", "数值": scope.get("范围说明", "-"), "单位": "-"},
+            {"统计项": "范围来源", "数值": scope.get("来源", "-"), "单位": "-"},
+            {"统计项": "库内表总数", "数值": scope.get("库内表数", "-"), "单位": "张"},
+            {"统计项": "参与统计表数", "数值": scope.get("参与统计表数", "-"), "单位": "张"},
+            {"统计项": "未参与统计表数", "数值": scope.get("未参与表数", "-"), "单位": "张"},
+        ]
+    summary_rows += [
         {"统计项": "表总数", "数值": len(final_records), "单位": "张"},
         {"统计项": "所有表数据总条数（精确）", "数值": total_all, "单位": "条"},
         {"统计项": "附件总数量（_file 表行数合计）", "数值": attach_total, "单位": "个"},

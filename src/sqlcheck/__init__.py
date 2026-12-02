@@ -9,6 +9,7 @@ sqlcheck —— 数据库数据量与附件统计工具
 模块分工：
     paths      路径常量（改目录只改这一个文件）
     config     读取 config.ini
+    selector   表范围筛选（单表 / 批量 / 前缀 / 排除）
     dbcore     连库、表清单、计数口径（classify / count_strict / count_deep）
     verifier   核验模块
     exporters  CSV / Excel 导出
@@ -18,9 +19,10 @@ sqlcheck —— 数据库数据量与附件统计工具
     mindmap    思维导图绘制
 """
 
-__version__ = "3.2.1"
+__version__ = "3.3.0"
 
 from .dbcore import BaseAdapter, MySQLAdapter, classify, classify_independent  # noqa: E402,F401
+from .selector import TableSelector  # noqa: E402,F401
 from .stats import VERSION, build_record, run  # noqa: E402,F401
 from .verifier import Verifier, VerifyResult  # noqa: E402,F401
 
@@ -31,6 +33,7 @@ __all__ = [
     "build_record",
     "MySQLAdapter",
     "BaseAdapter",
+    "TableSelector",
     "Verifier",
     "VerifyResult",
     "classify",

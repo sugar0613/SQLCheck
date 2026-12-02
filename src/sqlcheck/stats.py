@@ -25,10 +25,11 @@ from pathlib import Path
 from .dbcore import ROLE_LABELS, MySQLAdapter, classify, pick_attach_columns
 from .exporters import export_csv, export_excel
 from .paths import OUTPUT_DIR, SUMMARY_CSV, TABLE_CSV, WORKLOG_DIR, ensure_dirs
+from .selector import TableSelector
 from .verifier import Verifier
 from .worklog import write_worklog
 
-VERSION = "3.2.1"
+VERSION = "3.3.0"
 
 
 def build_record(adapter, table: str) -> dict:
@@ -50,16 +51,19 @@ def build_record(adapter, table: str) -> dict:
 
 def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         verbose: bool = True, mode: str = "正式统计", excel: bool = True,
-        output_dir: str | Path | None = None) -> dict:
+        output_dir: str | Path | None = None, selector: TableSelector | None = None) -> dict:
     """
     执行一次完整统计 + 核验 + 导出 + 日志。
 
     adapter：可注入适配层（测试用 SQLite 替身），默认按 config.ini 连 MySQL
     excel：False 时跳过 Excel（自测用，跑得快）
+    selector：表范围筛选（v3.3）。None 表示全库；给了就只统计命中的表，
+              核验模块同步采用同一范围，不会把被排除的表误判为漏表。
     """
     started_at = datetime.now()
     ensure_dirs()
     out_dir = Path(output_dir) if output_dir else OUTPUT_DIR
+    selector = selector or TableSelector()
 
     own_adapter = adapter is None
     if own_adapter:
@@ -75,18 +79,44 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
     say(f"目标：{env.get('主机', '-')}:{env.get('端口', '-')} / {env.get('库名', '-')}")
     say("=" * 72)
 
-    # 核验模块先独立拿一份表目录，再让主程序按自己的目录跑
-    verifier = Verifier(adapter, max_rounds=max_rounds)
-    verifier.snapshot_catalog()
-    tables = list(adapter.list_tables())
+    # ---------- 先定范围：库内全部表 → 本次参与统计的表 ----------
+    raw_tables = list(adapter.list_tables())
+    tables, excluded = selector.apply(raw_tables)
+    scope = selector.to_dict(len(raw_tables), len(tables), excluded)
 
-    if not tables:
+    say(f"统计范围：{scope['范围说明']}　（来源：{selector.source}）")
+    for line in selector.rule_lines():
+        say(f"  · {line}")
+
+    missing_requested = selector.requested_missing(raw_tables)
+    if missing_requested:
+        say(f"  ！ 以下指定表名在库中不存在，未能统计：{'、'.join(missing_requested)}")
+    if excluded and len(excluded) <= 10:
+        for item in excluded:
+            say(f"  - 不统计 {item['table']}（{item['reason']}）")
+    elif excluded:
+        head = "、".join(x["table"] for x in excluded[:8])
+        say(f"  - 另有 {len(excluded)} 张表不参与统计：{head} …")
+
+    if not raw_tables:
         say("当前数据库没有找到任何表。")
         if own_adapter:
             adapter.close()
-        return {"ok": False, "reason": "empty_database"}
+        return {"ok": False, "reason": "empty_database", "scope": scope}
 
-    say(f"共 {len(tables)} 张表，开始逐表统计（每张表统计完立即由核验模块复算）…\n")
+    if not tables:
+        say("\n筛选后没有任何表命中，本次不产生统计结果。")
+        say("请检查表名/前缀是否写错；可先用 `python run.py list` 预览筛选结果。")
+        if own_adapter:
+            adapter.close()
+        return {"ok": False, "reason": "empty_scope", "scope": scope,
+                "missing_requested": missing_requested}
+
+    # 核验模块自己再独立读一次目录，并按同一范围收窄
+    verifier = Verifier(adapter, max_rounds=max_rounds, selector=selector)
+    verifier.snapshot_catalog()
+
+    say(f"\n共 {len(tables)} 张表，开始逐表统计（每张表统计完立即由核验模块复算）…\n")
 
     records, errors = [], []
     for idx, table in enumerate(tables, start=1):
@@ -123,6 +153,7 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
     say("\n" + "=" * 72)
     say(f"统计完成：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     say("=" * 72)
+    say(f"统计范围：{scope['范围说明']}")
     say(f"表总数：{len(final_records)} 张")
     say(f"【1】数据库数据总条数：{total_all:,}")
     for role in ("biz", "detail", "attach", "log"):
@@ -154,12 +185,14 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
     csv_paths = export_csv(
         final_records, result, role_rows, role_count, total_all, attach_total,
         table_csv=out_dir / TABLE_CSV.name, summary_csv=out_dir / SUMMARY_CSV.name,
+        scope=scope,
     )
     xlsx_path = None
     if excel:
         xlsx_path = export_excel(
             final_records, result, role_rows, role_count,
             total_all, attach_total, env.get("库名", "database"), output_dir=out_dir,
+            scope=scope,
         )
 
     # ---------------- 只读校验结论（核心红线） ----------------
@@ -192,6 +225,8 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
             "mode": mode,
             "log_dir": str(log_dir or WORKLOG_DIR),
             "audit": audit,
+            "scope": scope,
+            "missing_requested": missing_requested,
         }
     )
 
@@ -219,4 +254,6 @@ def run(adapter=None, log_dir: str | Path | None = None, max_rounds: int = 3,
         "worklog": log_path,
         "xlsx": xlsx_path,
         "audit": audit,
+        "scope": scope,
+        "missing_requested": missing_requested,
     }

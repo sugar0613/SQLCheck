@@ -67,7 +67,7 @@ def write_worklog(ctx: dict) -> str:
     # ---------- 头部 ----------
     lines.append(f"# 数据库数据统计工作日志\n")
     lines.append(f"> 由 SQLCheck 统计工具 v{ctx.get('tool_version', '3.0')} 自动生成，"
-                 f"生成后请补充第八节人工确认栏。\n")
+                 f"生成后请补充第九节人工确认栏。\n")
 
     lines.append("## 一、基本信息\n")
     lines.append(_md_table(
@@ -86,8 +86,53 @@ def write_worklog(ctx: dict) -> str:
         ],
     ))
 
+    # ---------- 统计范围（v3.3） ----------
+    lines.append("\n## 二、统计范围与筛选\n")
+    scope = ctx.get("scope") or {}
+    if scope:
+        lines.append(_md_table(
+            ["项目", "内容"],
+            [
+                ["统计范围", f"**{scope.get('范围说明', '-')}**"],
+                ["规则来源", scope.get("来源", "-")],
+                ["库内表总数", f"{_fmt(scope.get('库内表数'))} 张"],
+                ["参与统计表数", f"{_fmt(scope.get('参与统计表数'))} 张"],
+                ["未参与统计表数", f"{_fmt(scope.get('未参与表数'))} 张"],
+                ["包含·指定表名", "、".join(scope.get("包含·指定表名") or []) or "无"],
+                ["包含·表名前缀", "、".join(scope.get("包含·前缀") or []) or "无"],
+                ["排除·指定表名", "、".join(scope.get("排除·指定表名") or []) or "无"],
+                ["排除·表名前缀", "、".join(scope.get("排除·前缀") or []) or "无"],
+            ],
+        ))
+
+        missing = ctx.get("missing_requested") or []
+        if missing:
+            lines.append(f"\n> 注意：以下指定表名在库中不存在，未能统计：{'、'.join(missing)}。"
+                         f"请确认是否拼写错误。")
+
+        dropped = scope.get("未参与表") or []
+        if dropped:
+            lines.append("\n### 未参与统计的表及原因\n")
+            show = dropped if len(dropped) <= 50 else dropped[:50]
+            lines.append(_md_table(
+                ["表名", "未参与原因"],
+                [[d["table"], d["reason"]] for d in show],
+            ))
+            if len(dropped) > 50:
+                lines.append(f"\n（仅列出前 50 张，共 {len(dropped)} 张未参与统计。）")
+        elif not scope.get("是否全库", True):
+            lines.append("\n未参与统计的表：无（筛选规则命中了库内全部表）。")
+
+        if not scope.get("是否全库", True):
+            lines.append(
+                "\n> 本次为**部分表统计**，第三节/第四节的数字仅代表所选范围，"
+                "不能当作全库口径对外使用；需要全库数据请去掉筛选重跑。"
+            )
+    else:
+        lines.append("本次未提供范围信息（直接调用核验模块，未走主流程）。")
+
     # ---------- 主程序结果 ----------
-    lines.append("\n## 二、主程序统计结果\n")
+    lines.append("\n## 三、主程序统计结果\n")
     lines.append(_md_table(
         ["指标", "数值", "单位"],
         [
@@ -106,7 +151,7 @@ def write_worklog(ctx: dict) -> str:
     ))
 
     # ---------- 核验模块 ----------
-    lines.append("\n## 三、核验模块工作情况\n")
+    lines.append("\n## 四、核验模块工作情况\n")
     lines.append(_md_table(
         ["核验项", "结果"],
         [
@@ -152,7 +197,7 @@ def write_worklog(ctx: dict) -> str:
         lines.append("无。")
 
     # ---------- 异常 ----------
-    lines.append("\n## 四、异常与失败记录\n")
+    lines.append("\n## 五、异常与失败记录\n")
     errors = ctx.get("errors") or []
     if errors:
         lines.append(_md_table(["表名", "错误信息"], [[t, e] for t, e in errors]))
@@ -160,7 +205,7 @@ def write_worklog(ctx: dict) -> str:
         lines.append("本次运行无异常。")
 
     # ---------- 产物 ----------
-    lines.append("\n## 五、本次输出产物\n")
+    lines.append("\n## 六、本次输出产物\n")
     artifacts = ctx.get("artifacts") or []
     if artifacts:
         for a in artifacts:
@@ -169,7 +214,7 @@ def write_worklog(ctx: dict) -> str:
         lines.append("无。")
 
     # ---------- 只读校验（核心红线） ----------
-    lines.append("\n## 六、只读校验（核心红线）\n")
+    lines.append("\n## 七、只读校验（核心红线）\n")
     audit = ctx.get("audit") or {}
     if audit:
         verb_text = "、".join(f"{k} {v} 条" for k, v in (audit.get("语句类型分布") or {}).items())
@@ -195,9 +240,13 @@ def write_worklog(ctx: dict) -> str:
         lines.append("本次运行未提供 SQL 审计信息（例如直接调用核验模块而未走主流程）。")
 
     # ---------- 结论 ----------
-    lines.append("\n## 七、结论\n")
+    lines.append("\n## 八、结论\n")
+    scope_note = ""
+    if scope and not scope.get("是否全库", True):
+        scope_note = f"统计范围：{scope.get('范围说明', '-')}（部分表统计，不代表全库）。"
     if verify.passed:
         lines.append(
+            scope_note +
             f"主程序与核验模块数据一致：共 {_fmt(ctx['table_count'])} 张表、"
             f"{_fmt(ctx['total_all'])} 条数据、{_fmt(ctx['attach_total'])} 个附件，"
             f"经 {verify.rounds} 轮核验无遗漏、无重复、无差异，数据可作为正式口径使用。"
@@ -220,14 +269,15 @@ def write_worklog(ctx: dict) -> str:
         detail = "、".join(reasons) if reasons else "存在未消除的核验差异"
         lines.append(
             f"核验未通过（{verify.rounds} 轮后仍有差异）：{detail}。"
-            f"**本次统计结果不可作为正式口径**，请先按第三节差异明细处理后重跑。"
+            f"**本次统计结果不可作为正式口径**，请先按第四节差异明细处理后重跑。"
         )
 
     # ---------- 人工栏 ----------
-    lines.append("\n## 八、人工确认（每次运行后必填）\n")
+    lines.append("\n## 九、人工确认（每次运行后必填）\n")
     lines.append(_md_table(
         ["确认项", "填写内容"],
         [
+            ["统计范围是否符合预期", "□ 符合（全库 / 指定范围：　　　）　□ 不符合（原因：　　　）"],
             ["统计结果是否认可", "□ 认可　□ 不认可（原因：　　　）"],
             ["只读校验是否认可", "□ 认可（无修改、无留痕）　□ 不认可（原因：　　　）"],
             ["是否需要复核", "□ 不需要复核　□ 需要复核（复核人：　　　）"],

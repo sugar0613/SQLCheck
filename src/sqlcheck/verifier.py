@@ -87,19 +87,37 @@ class VerifyResult:
 class Verifier:
     """数据核验模块。主程序持有一个实例，逐表喂数据，最后取结论。"""
 
-    def __init__(self, adapter, max_rounds: int = 3):
+    def __init__(self, adapter, max_rounds: int = 3, selector=None):
         self.adapter = adapter
         self.max_rounds = max(1, int(max_rounds))
-        self.catalog: list = []          # 独立拿到的表目录快照
+        self.selector = selector            # 表范围（None = 全库），核验必须与主程序同一范围
+        self.catalog: list = []          # 独立拿到的表目录快照（已按范围筛选）
+        self.raw_catalog: list = []      # 库内全部表（未筛选），用于日志说明
+        self.excluded: list = []         # 被用户主动排除的表 + 原因
         self.observations: dict = {}     # 表名 -> {rows, role, main_rows, main_role, at}
         self.main_failures: dict = {}    # 主程序统计失败的表 -> 错误信息
         self.events: list = []
 
     # ---------------- 要求1/2：逐表跟随复算 ----------------
     def snapshot_catalog(self) -> list:
-        """独立读取一次表目录（与主程序的表清单分开取，防止两边共用同一份错清单）。"""
-        self.catalog = list(self.adapter.list_tables())
-        self.events.append(f"核验侧独立读取表目录：{len(self.catalog)} 张表")
+        """
+        独立读取一次表目录（与主程序的表清单分开取，防止两边共用同一份错清单）。
+        读完后按同一份筛选规则收窄，保证「遗漏表」只在所选范围内判定。
+        """
+        self.raw_catalog = list(self.adapter.list_tables())
+        if self.selector is None:
+            self.catalog = list(self.raw_catalog)
+            self.excluded = []
+            self.events.append(f"核验侧独立读取表目录：{len(self.catalog)} 张表（全库）")
+            return self.catalog
+
+        self.catalog, self.excluded = self.selector.apply(self.raw_catalog)
+        scope = self.selector.scope_text(len(self.raw_catalog), len(self.catalog))
+        self.events.append(
+            f"核验侧独立读取表目录：库内 {len(self.raw_catalog)} 张，"
+            f"按筛选范围取 {len(self.catalog)} 张（{scope}）；"
+            f"主动排除 {len(self.excluded)} 张不参与核验"
+        )
         return self.catalog
 
     def observe(self, table: str, main_rows: int, main_role: str) -> int | None:
