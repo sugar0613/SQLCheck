@@ -85,11 +85,11 @@ database =
 | `python run.py` | 统计 + 核验 + 导出 + 工作日志 |
 | `python run.py stats -q` | 同上，不打印逐表进度 |
 | `python run.py stats --no-excel` | 只出 CSV |
-| `python run.py stats --prefix imp_` | 只统计 `imp_` 前缀的表 |
+| `python run.py stats --prefix demo_` | 只统计 `demo_` 前缀的表 |
 | `python run.py stats --tables "a,b"` | 批量点名统计 |
 | `python run.py stats --exclude-prefix sys_,gen_` | 全库但排除指定前缀 |
 | `python run.py stats --attach-mode row` | 老口径（附件表一行记一个），用于和历史数字对照 |
-| `python run.py list --prefix imp_` | 只预览会命中哪些表，不统计、不写文件 |
+| `python run.py list --prefix demo_` | 只预览会命中哪些表，不统计、不写文件 |
 | `python run.py selftest` | 自测（SQLite 替身，不连真实库） |
 | `python run.py attachtest` | 附件多文件场景测试 |
 | `python run.py filtertest` | 筛选功能测试 |
@@ -101,8 +101,8 @@ database =
 ## 只统计一部分表
 
 ```bash
-python run.py list --prefix imp_                 # 先看会统计哪些表
-python run.py stats --prefix imp_                # 只跑 imp_ 开头的表
+python run.py list --prefix demo_                 # 先看会统计哪些表
+python run.py stats --prefix demo_                # 只跑 demo_ 开头的表
 python run.py stats --exclude-prefix sys_,gen_   # 全库，但排除 sys_、gen_
 python run.py stats --tables "order,客户档案"      # 点名几张表
 ```

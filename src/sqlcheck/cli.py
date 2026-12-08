@@ -5,7 +5,7 @@ cli —— 命令行入口
 用法：
     python run.py               # 等同 stats：连库统计 + 核验 + 导出 + 日志
     python run.py stats -q      # 安静模式（只打印最终结果）
-    python run.py list --prefix imp_     # 只看筛选结果，不统计（只读查表清单）
+    python run.py list --prefix demo_     # 只看筛选结果，不统计（只读查表清单）
     python run.py selftest      # 跑自测（SQLite 替身，不连真实库）
     python run.py filtertest    # 跑筛选功能测试（SQLite 替身）
     python run.py attachtest    # 跑单行多文件（附件数）测试
@@ -34,9 +34,9 @@ def _add_filter_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--table", action="append", default=[], metavar="表名",
                    help="只统计指定表，可重复写多个，如 --table order --table 客户档案")
     g.add_argument("--tables", action="append", default=[], metavar="表名1,表名2",
-                   help="批量指定表名，逗号分隔，如 --tables \"order,客户档案,imp_kongbiao_file\"")
+                   help="批量指定表名，逗号分隔，如 --tables \"order,客户档案,demo_empty_file\"")
     g.add_argument("--prefix", action="append", default=[], metavar="前缀",
-                   help="只统计以该前缀开头的表，可重复，如 --prefix imp_ --prefix sys_")
+                   help="只统计以该前缀开头的表，可重复，如 --prefix demo_ --prefix sys_")
     g.add_argument("--exclude-table", action="append", default=[], metavar="表名",
                    help="排除指定表，可重复")
     g.add_argument("--exclude-tables", action="append", default=[], metavar="表名1,表名2",

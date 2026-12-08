@@ -8,11 +8,11 @@ tests/test_selector.py —— 表范围筛选功能测试（v3.3）
 
 测什么（F1–F8 组）：
     F1 全库基线        不设筛选，结果必须与 v3.2 完全一致（13 表 / 455 条 / 18 附件）
-    F2 前缀包含        只统计 imp_ 开头：8 表 / 401 条 / 18 附件
-    F3 包含 + 排除     前缀 imp_ 再排除 workflow_log：7 表 / 201 条
+    F2 前缀包含        只统计 demo_ 开头：8 表 / 401 条 / 18 附件
+    F3 包含 + 排除     前缀 demo_ 再排除 workflow_log：7 表 / 201 条
     F4 单表            只统计 order：1 表 / 7 条
     F5 批量表名        3 张表名混写：3 表 / 42 条
-    F6 前缀排除        排除 imp_ / sys_ / gen_：5 表 / 54 条
+    F6 前缀排除        排除 demo_ / sys_ / gen_：5 表 / 54 条
     F7 表名排除        排除 order、客户档案：11 表 / 413 条
     F8 空范围          点名一张不存在的表：必须明确报「没有表命中」，不能输出 0 条当结果
 
@@ -78,8 +78,8 @@ def f1_all() -> None:
 
 # ---------------------------------------------------------------- F2
 def f2_prefix() -> None:
-    print("\nF2 前缀包含（只统计 imp_ 开头的表）")
-    sel = TableSelector(prefixes=("imp_",), source="命令行参数")
+    print("\nF2 前缀包含（只统计 demo_ 开头的表）")
+    sel = TableSelector(prefixes=("demo_",), source="命令行参数")
     s = _run("筛选_前缀", sel)
     check("F2", "表数量", s["table_count"] == 8, s["table_count"], 8)
     check("F2", "数据总条数", s["total_all"] == 401, s["total_all"], 401)
@@ -95,16 +95,16 @@ def f2_prefix() -> None:
 
 # ---------------------------------------------------------------- F3
 def f3_prefix_and_exclude() -> None:
-    print("\nF3 包含 + 排除（imp_ 前缀，再去掉 workflow_log）")
-    sel = TableSelector(prefixes=("imp_",),
-                        exclude_tables=("imp_anquan_jiancha_workflow_log",),
+    print("\nF3 包含 + 排除（demo_ 前缀，再去掉 workflow_log）")
+    sel = TableSelector(prefixes=("demo_",),
+                        exclude_tables=("demo_workflow_log",),
                         source="命令行参数")
     s = _run("筛选_含排", sel)
     check("F3", "表数量", s["table_count"] == 7, s["table_count"], 7)
     check("F3", "数据总条数", s["total_all"] == 201, s["total_all"], 201)
     check("F3", "核验通过", s["passed"], s["verify"].verdict, "通过")
     check("F3", "排除项有原因留痕",
-          any(d["table"] == "imp_anquan_jiancha_workflow_log" for d in s["scope"]["未参与表"]),
+          any(d["table"] == "demo_workflow_log" for d in s["scope"]["未参与表"]),
           "有", "有")
 
 
@@ -119,8 +119,8 @@ def f4_single_table() -> None:
 
 # ---------------------------------------------------------------- F5
 def f5_batch_tables() -> None:
-    print("\nF5 批量表名（order、客户档案、imp_kongbiao_file 混写）")
-    sel = TableSelector(tables=("order,客户档案", "imp_kongbiao_file"), source="命令行参数")
+    print("\nF5 批量表名（order、客户档案、demo_empty_file 混写）")
+    sel = TableSelector(tables=("order,客户档案", "demo_empty_file"), source="命令行参数")
     s = _run("筛选_批量", sel)
     check("F5", "表数量", s["table_count"] == 3, s["table_count"], 3)
     check("F5", "数据总条数", s["total_all"] == 42, s["total_all"], 42)
@@ -131,8 +131,8 @@ def f5_batch_tables() -> None:
 
 # ---------------------------------------------------------------- F6/F7
 def f6_exclude_prefix() -> None:
-    print("\nF6 前缀排除（排除 imp_、sys_、gen_）")
-    sel = TableSelector(exclude_prefixes=("imp_", "sys_", "gen_"), source="命令行参数")
+    print("\nF6 前缀排除（排除 demo_、sys_、gen_）")
+    sel = TableSelector(exclude_prefixes=("demo_", "sys_", "gen_"), source="命令行参数")
     s = _run("筛选_排前缀", sel)
     check("F6", "表数量", s["table_count"] == 5, s["table_count"], 5)
     check("F6", "数据总条数", s["total_all"] == 54, s["total_all"], 54)
@@ -166,7 +166,7 @@ def f9_parse_and_case() -> None:
     check("F9", "中英文逗号/空格都能拆",
           parse_names(["a,b，c d;e"]) == ("a", "b", "c", "d", "e"),
           parse_names(["a,b，c d;e"]), ("a", "b", "c", "d", "e"))
-    sel = TableSelector(prefixes=("IMP_",), source="命令行参数")
+    sel = TableSelector(prefixes=("DEMO_",), source="命令行参数")
     s = _run("筛选_大写", sel)
     check("F9", "大写前缀同样命中 8 张", s["table_count"] == 8, s["table_count"], 8)
     check("F9", "大写前缀条数一致", s["total_all"] == 401, s["total_all"], 401)
@@ -175,7 +175,7 @@ def f9_parse_and_case() -> None:
 # ---------------------------------------------------------------- F10 只读 + 留痕
 def f10_readonly_and_trace() -> None:
     print("\nF10 筛选流程仍然只读 + 报表/日志留痕")
-    sel = TableSelector(prefixes=("imp_",), source="命令行参数")
+    sel = TableSelector(prefixes=("demo_",), source="命令行参数")
     s = _run("筛选_留痕", sel)
     audit = s["audit"]
     check("F10", "全部 SQL 均为 SELECT", audit["是否全部只读"] is True,
@@ -218,7 +218,7 @@ def write_report(total: int, passed: int) -> None:
     for item in [
         "指定单表：`--table order`",
         "批量表名：`--tables \"order,客户档案\"`",
-        "前缀包含：`--prefix imp_`",
+        "前缀包含：`--prefix demo_`",
         "前缀排除：`--exclude-prefix sys_,gen_`",
         "表名排除：`--exclude-tables \"order,客户档案\"`",
         "组合使用：包含 + 排除同时生效，排除优先",

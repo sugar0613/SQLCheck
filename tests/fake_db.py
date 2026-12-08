@@ -210,32 +210,32 @@ def build_complex_schema(db_name: str = "自测库", path: str | None = None) ->
                  ("create_time", "TEXT"), ("status", "INTEGER")]
 
     # 业务表
-    db.create_table("imp_anquan_jiancha", base_cols, 120)
+    db.create_table("demo_record", base_cols, 120)
     db.create_table("order", base_cols, 7)            # 保留字表名
     db.create_table("group_info", base_cols, 0)       # 空表
     db.create_table("客户档案", base_cols, 35)        # 中文表名
     db.create_table("旧 数据 备份", base_cols, 9)      # 带空格表名
     db.create_table(
-        "imp_fangan_shenpi_luowen_2024_niandu_zhongqi_jiancha_jieguo",  # 超长表名
+        "demo_fangan_shenpi_luowen_2024_niandu_zhongqi_jiancha_jieguo",  # 超长表名
         base_cols, 5,
     )
 
     # 宽表：80 列
     wide_cols = [("id", "INTEGER")] + [(f"field_{i:02d}", "TEXT") for i in range(1, 80)]
-    db.create_table("imp_kuozhan_ziduan_biao", wide_cols, 18)
+    db.create_table("demo_kuozhan_ziduan_biao", wide_cols, 18)
 
     # 附件表（_file 结尾）：图片/文件地址列
     file_cols = [("id", "INTEGER"), ("biz_id", "INTEGER"),
                  ("file_name", "TEXT"), ("file_url", "TEXT"), ("create_time", "TEXT")]
-    db.create_table("imp_anquan_jiancha_file", file_cols, 12,
+    db.create_table("demo_record_file", file_cols, 12,
                     payload={"file_name": "照片_{i}.jpg", "file_url": "/upload/{i}.jpg"})
-    db.create_table("imp_hengguanli_file", file_cols, 6,
+    db.create_table("demo_extra_file", file_cols, 6,
                     payload={"file_name": "整改前_{i}.png", "file_url": "/upload/ag_{i}.png"})
-    db.create_table("imp_kongbiao_file", file_cols, 0)
+    db.create_table("demo_empty_file", file_cols, 0)
 
     # 明细表 / 日志表
-    db.create_table("imp_anquan_jiancha_detail_1", base_cols, 40)
-    db.create_table("imp_anquan_jiancha_workflow_log", base_cols, 200)
+    db.create_table("demo_detail_1", base_cols, 40)
+    db.create_table("demo_workflow_log", base_cols, 200)
     # 名字里同时有 file 和 log，按口径应判为日志表
     db.create_table("mixed_file_log", base_cols, 3)
 
@@ -254,15 +254,15 @@ def build_multi_file_schema(db_name: str = "多文件库", path: str | None = No
     """
     专门造「单行多文件」的附件表，用来验证附件数口径（v3.4）：
 
-      imp_multi_file  单附件列，行内混着逗号 / 分号 / 竖线 / JSON 数组 / 空值
-      imp_pair_file   双附件列（文件名 + 地址），同一个文件在两列里都出现
-      imp_kongbiao_file  0 行的附件表
+      demo_multi_file  单附件列，行内混着逗号 / 分号 / 竖线 / JSON 数组 / 空值
+      demo_pair_file   双附件列（文件名 + 地址），同一个文件在两列里都出现
+      demo_empty_file  0 行的附件表
     """
     db = SQLiteAdapter(db_name, path=path)
     file_cols = [("id", "INTEGER"), ("biz_id", "INTEGER"),
                  ("file_name", "TEXT"), ("file_url", "TEXT"), ("create_time", "TEXT")]
 
-    db.create_table("imp_multi_file",
+    db.create_table("demo_multi_file",
                     [("id", "INTEGER"), ("biz_id", "INTEGER"),
                      ("file_name", "TEXT"), ("create_time", "TEXT")], 0)
     multi_rows = [
@@ -276,35 +276,35 @@ def build_multi_file_schema(db_name: str = "多文件库", path: str | None = No
         (8, 3, "单文件.jpg", "2026-01-03"),                   # 1 个
     ]
     db.conn.executemany(
-        'INSERT INTO "imp_multi_file" ("id","biz_id","file_name","create_time") '
+        'INSERT INTO "demo_multi_file" ("id","biz_id","file_name","create_time") '
         'VALUES (?,?,?,?)', multi_rows)
 
-    db.create_table("imp_pair_file", file_cols, 0)
+    db.create_table("demo_pair_file", file_cols, 0)
     pair_rows = [
         (1, 1, "a.jpg,b.jpg", "/upload/a.jpg,/upload/b.jpg", "2026-01-01"),
         (2, 1, "c.jpg", "/upload/c.jpg", "2026-01-02"),
         (3, 2, None, None, "2026-01-03"),
     ]
     db.conn.executemany(
-        'INSERT INTO "imp_pair_file" ("id","biz_id","file_name","file_url","create_time") '
+        'INSERT INTO "demo_pair_file" ("id","biz_id","file_name","file_url","create_time") '
         'VALUES (?,?,?,?,?)', pair_rows)
 
-    db.create_table("imp_kongbiao_file", file_cols, 0)
+    db.create_table("demo_empty_file", file_cols, 0)
     db.conn.commit()
     return db
 
 
 # 单行多文件场景的期望值（文件个数 / 行数 / 有附件行数 / 单行多文件行数）
 MULTI_FILE_EXPECTED = {
-    "imp_multi_file": {"files": 12, "rows": 8, "filled": 6, "multi": 4},
-    "imp_pair_file": {"files": 3, "rows": 3, "filled": 2, "multi": 1},
-    "imp_kongbiao_file": {"files": 0, "rows": 0, "filled": 0, "multi": 0},
+    "demo_multi_file": {"files": 12, "rows": 8, "filled": 6, "multi": 4},
+    "demo_pair_file": {"files": 3, "rows": 3, "filled": 2, "multi": 1},
+    "demo_empty_file": {"files": 0, "rows": 0, "filled": 0, "multi": 0},
 }
 
 
 def build_file_entity_schema(db_name: str = "标准附件库", path: str | None = None) -> SQLiteAdapter:
     """
-    复刻导入工具（ht-system importtool）生成的 *_file 表结构：
+    复刻外部导入程序生成的 *_file 表结构：
     带 original_filename / stored_filename / storage_key / sha256 / file_size / sort_order，
     一行就是一条文件记录。其中故意放一个「文件名带逗号」的记录，
     用来验证工具不会把文件名里的逗号当成多文件分隔符。
@@ -316,7 +316,7 @@ def build_file_entity_schema(db_name: str = "标准附件库", path: str | None 
             ("storage_key", "VARCHAR(1024)"), ("bucket_name", "VARCHAR(255)"),
             ("source_url", "LONGTEXT"), ("content_type", "VARCHAR(255)"),
             ("file_size", "BIGINT"), ("sha256", "CHAR(64)"), ("sort_order", "INT")]
-    db.create_table("imp_test_file", cols, 0)
+    db.create_table("demo_test_file", cols, 0)
     rows = [
         ("f1" * 16, "r1" * 16, "b1" * 16, "meeting_photos", "晨会照片_1.jpg",
          "f1.dat", "LOCAL", "upload/f1.dat", None, "http://x/f1.dat", "image/jpeg", 1024, "a" * 64, 1),
@@ -326,6 +326,6 @@ def build_file_entity_schema(db_name: str = "标准附件库", path: str | None 
          "f3.dat", "LOCAL", "upload/f3.dat", None, "http://x/f3.dat", "application/pdf", 4096, "c" * 64, 1),
     ]
     holders = ",".join(["?"] * len(cols))
-    db.conn.executemany(f'INSERT INTO "imp_test_file" VALUES ({holders})', rows)
+    db.conn.executemany(f'INSERT INTO "demo_test_file" VALUES ({holders})', rows)
     db.conn.commit()
     return db

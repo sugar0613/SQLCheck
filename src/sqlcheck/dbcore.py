@@ -40,7 +40,7 @@ EMPTY_TOKENS = {"", "-", "null", "none", "n/a", "na", "[]"}
 ATTACH_COUNT_MODES = ("file", "row")
 
 # 「标准附件明细表」的结构特征：一行就是一条文件记录
-# 导入工具（ht-system 的 importtool）生成的 *_file 表固定带这些列：
+# 外部导入程序生成的 *_file 表固定带这些列：
 #   original_filename / stored_filename / storage_key / sha256 / file_size / sort_order
 # 这类表在写入时就是「一个文件一条 INSERT」，文件名里的逗号不是分隔符，
 # 因此必须按行计数，不能按单元格切分（否则 "报告,终版.pdf" 会被算成 2 个）。

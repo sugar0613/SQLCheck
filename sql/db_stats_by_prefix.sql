@@ -15,7 +15,7 @@
 -- ---------------------------------------------------------------------
 SET @db               = 'your_database';   -- 要统计的库名
 SET @include_tables   = '';             -- 指定表名，逗号分隔，例：'order,客户档案'
-SET @include_prefixes = 'imp_';         -- 表名前缀，逗号分隔，例：'imp_' 或 'imp_,sys_'
+SET @include_prefixes = 'demo_';         -- 表名前缀，逗号分隔，例：'demo_' 或 'demo_,sys_'
 SET @exclude_tables   = '';             -- 排除的表名，逗号分隔，例：'order'
 SET @exclude_prefixes = '';             -- 排除的前缀，逗号分隔，例：'sys_,gen_'
 
@@ -225,7 +225,7 @@ WHERE TABLE_SCHEMA = @db
 -- 5. 前缀匹配自检（不碰任何业务表，纯字符串运算）
 -- ---------------------------------------------------------------------
 SELECT
-    'imp_anquan_jiancha' REGEXP @inc_re AS 应命中_imp表,
+    'demo_record' REGEXP @inc_re AS 应命中_imp表,
     'gen_xxx'            REGEXP @inc_re AS 应不命中_gen表,
     'sys_user'           REGEXP @inc_re AS 应不命中_sys表;
 

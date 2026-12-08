@@ -161,7 +161,7 @@ def s7_role_mismatch() -> None:
     inner = build_complex_schema("自测库_分类错")
     v, records = _prepared(inner)
     for r in records:
-        if r["table"] == "imp_hengguanli_file":
+        if r["table"] == "demo_extra_file":
             r["role"] = "biz"
     res = v.finalize(records)
     check("S7", "识别分类不一致", len(res.role_mismatches) >= 1,
@@ -194,9 +194,9 @@ def write_report(total: int, passed: int) -> None:
     for item in [
         "保留字表名 `order`、`group_info`",
         "中文表名 `客户档案`、带空格表名 `旧 数据 备份`",
-        "超长表名 `imp_fangan_shenpi_luowen_2024_niandu_zhongqi_jiancha_jieguo`",
-        "0 行空表 `group_info`、`imp_kongbiao_file`",
-        "80 列宽表 `imp_kuozhan_ziduan_biao`",
+        "超长表名 `demo_fangan_shenpi_luowen_2024_niandu_zhongqi_jiancha_jieguo`",
+        "0 行空表 `group_info`、`demo_empty_file`",
+        "80 列宽表 `demo_kuozhan_ziduan_biao`",
         "3 张附件表（`_file`）、1 张明细表（`_detail`）、2 张日志表（`_workflow_log`）",
         "名字同时含 file 与 log 的 `mixed_file_log`（按口径应判为日志表）",
     ]:

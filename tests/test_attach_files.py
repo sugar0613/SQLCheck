@@ -79,8 +79,8 @@ def g1_single_column() -> None:
     print("\nG1 单列多文件（逗号 / JSON / 分号 / 竖线 / 空值）")
     db = build_multi_file_schema("附件_单列")
     try:
-        rec = build_record(db, "imp_multi_file")
-        exp = MULTI_FILE_EXPECTED["imp_multi_file"]
+        rec = build_record(db, "demo_multi_file")
+        exp = MULTI_FILE_EXPECTED["demo_multi_file"]
         check("G1", "文件个数", rec["attach_files"] == exp["files"],
               rec["attach_files"], exp["files"])
         check("G1", "附件行数", rec["attach_rows"] == exp["rows"],
@@ -98,8 +98,8 @@ def g2_two_columns_same_file() -> None:
     print("\nG2 双列同一文件（file_name + file_url 各存一份）")
     db = build_multi_file_schema("附件_双列")
     try:
-        rec = build_record(db, "imp_pair_file")
-        exp = MULTI_FILE_EXPECTED["imp_pair_file"]
+        rec = build_record(db, "demo_pair_file")
+        exp = MULTI_FILE_EXPECTED["demo_pair_file"]
         check("G2", "文件个数（不因两列翻倍）", rec["attach_files"] == exp["files"],
               rec["attach_files"], exp["files"])
         check("G2", "有附件行数", rec["attach_filled"] == exp["filled"],
@@ -122,13 +122,13 @@ def g3_totals_and_verify() -> None:
           s["multi_file_rows"], 5)
     check("G3", "空附件表计 0",
           next(r["attach_files"] for r in s["verify"].records
-               if r["table"] == "imp_kongbiao_file") == 0, 0, 0)
+               if r["table"] == "demo_empty_file") == 0, 0, 0)
     check("G5", "核验结论", s["passed"], s["verify"].verdict, "通过")
     check("G5", "附件数不一致表数量", len(s["verify"].attach_mismatches) == 0,
           len(s["verify"].attach_mismatches), 0)
     check("G5", "每张附件表都做了附件核验",
           all(t in s["verify"].attach_observations for t in
-              ("imp_multi_file", "imp_pair_file", "imp_kongbiao_file")),
+              ("demo_multi_file", "demo_pair_file", "demo_empty_file")),
           sorted(s["verify"].attach_observations), "3 张")
     check("G8", "全部只读", s["audit"]["是否全部只读"],
           s["audit"]["语句类型分布"], "仅 SELECT")
@@ -165,15 +165,15 @@ def g6_detect() -> None:
         recs, v = _prepare(db)
         bad = [dict(r) for r in recs]
         for r in bad:
-            if r["table"] == "imp_multi_file":
+            if r["table"] == "demo_multi_file":
                 r["attach_files"] += 1          # 人为多算 1 个
         res = v.finalize(bad, rebuild_record=lambda t: build_record(db, t))
         check("G6", "判为不通过", res.passed is False, res.passed, False)
         check("G6", "报出附件数不一致", len(res.attach_mismatches) == 1,
               len(res.attach_mismatches), 1)
         detail = res.attach_mismatches[0] if res.attach_mismatches else {}
-        check("G6", "差异表名正确", detail.get("table") == "imp_multi_file",
-              detail.get("table"), "imp_multi_file")
+        check("G6", "差异表名正确", detail.get("table") == "demo_multi_file",
+              detail.get("table"), "demo_multi_file")
         check("G6", "差异方向正确（主程序多 1）", detail.get("diff") == -1,
               detail.get("diff"), -1)
     finally:
@@ -188,14 +188,14 @@ def g7_repair() -> None:
         v.max_rounds = 2
         bad = [dict(r) for r in recs]
         for r in bad:
-            if r["table"] == "imp_multi_file":
+            if r["table"] == "demo_multi_file":
                 r["attach_files"] += 1
         res = v.finalize(bad, rebuild_record=lambda t: build_record(db, t))
         check("G7", "第 2 轮通过", res.passed, res.verdict, "通过")
         check("G7", "轮次为 2", res.rounds == 2, res.rounds, 2)
         fixed = [i for i in res.history_issues if i.kind == "attach_mismatch"]
         check("G7", "差异留在历史记录里", len(fixed) == 1, len(fixed), 1)
-        rec = next(r for r in res.records if r["table"] == "imp_multi_file")
+        rec = next(r for r in res.records if r["table"] == "demo_multi_file")
         check("G7", "修复后文件数为 12", rec["attach_files"] == 12,
               rec["attach_files"], 12)
     finally:
@@ -255,7 +255,7 @@ def g11_file_entity_table() -> None:
     print("\nG11 标准附件明细表（导入工具生成的结构，一行一个文件）")
     db = build_file_entity_schema("附件_标准结构")
     try:
-        rec = build_record(db, "imp_test_file")
+        rec = build_record(db, "demo_test_file")
         check("G11", "识别为按行计数", rec["attach_layout"] == "row",
               rec["attach_layout"], "row")
         check("G11", "文件数=行数=3（文件名里的逗号不生效）", rec["attach_files"] == 3,

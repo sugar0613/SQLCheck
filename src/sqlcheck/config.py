@@ -61,7 +61,7 @@ def load_filter_config(path: Path | str | None = None) -> dict:
 
     这一段是可选的：没写就等于全库统计。字段都用逗号分隔，可写多行：
         [filter]
-        include_prefixes = imp_
+        include_prefixes = demo_
         exclude_prefixes = sys_, gen_
         include_tables   = order, 客户档案
         exclude_tables   =
