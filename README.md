@@ -8,7 +8,7 @@
 ![MySQL](https://img.shields.io/badge/MySQL-5.7%20%2F%208.0-4479A1)
 ![License](https://img.shields.io/badge/License-MIT-3DA639)
 ![ReadOnly](https://img.shields.io/badge/SQL-ReadOnly-success)
-![Version](https://img.shields.io/badge/version-3.4.1-informational)
+![Version](https://img.shields.io/badge/version-3.4.2-informational)
 
 ---
 
@@ -184,6 +184,7 @@ SQLCheck/
 | `v3.3.1` | 纯 SQL 版支持筛选 |
 | `v3.4.0` | 附件按文件个数统计，修复单行多文件漏算 |
 | `v3.4.1` | 标准附件明细表按行计，修复文件名含逗号多算 |
+| `v3.4.2` | 配置模板全部清空、示例数据脱敏，适合对外发布 |
 
 变更明细见 [`CHANGELOG.md`](CHANGELOG.md)。
 
