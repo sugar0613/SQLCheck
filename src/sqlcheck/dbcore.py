@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import re
 
-from .config import load_config
+from .config import load_config, missing_config_keys
 from .safety import GuardedCursor, SqlAuditor
 
 # ==================== 统计口径常量 ====================
@@ -245,13 +245,22 @@ class MySQLAdapter(BaseAdapter):
         except ImportError as exc:  # pragma: no cover
             raise RuntimeError("缺少依赖 pymysql，请先执行：pip install pymysql") from exc
 
+        # 模板是空白的，先检查该填的有没有填，给出能照着做的中文提示
+        missing = missing_config_keys(self.cfg)
+        if missing:
+            raise RuntimeError(
+                "数据库配置不完整，还缺：" + "、".join(missing)
+                + "。请把 config.example.ini 复制成 config.ini，填上自己的 host / port / user / database（密码按实际情况填）。"
+            )
+
+        charset = (str(self.cfg.get("charset") or "").strip() or "utf8mb4")
         self._conn = pymysql.connect(
             host=self.cfg["host"],
             port=int(self.cfg["port"]),
             user=self.cfg["user"],
             password=self.cfg["password"],
             database=self.cfg["database"],
-            charset=self.cfg.get("charset", "utf8mb4"),
+            charset=charset,
         )
         return self
 

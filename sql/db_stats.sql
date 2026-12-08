@@ -4,7 +4,7 @@
 --   * 估算版：基于 information_schema.TABLE_ROWS，秒出结果，InnoDB 下为近似值
 --   * 精确版：逐表 COUNT(*)，结果 100% 准确，数据量大时稍慢
 --   * 附件表规则：表名以 _file 结尾（可在下方 LIKE 条件中调整）
--- 注意：执行前把 'lcgsbackup' 替换为你实际要统计的库名
+-- 注意：执行前把 'your_database' 替换为你实际要统计的库名
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -17,14 +17,14 @@ SELECT
     TABLE_ROWS                       AS 估算行数,
     ROUND(DATA_LENGTH / 1024 / 1024, 2) AS 数据大小_MB
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE'
 ORDER BY TABLE_NAME;
 
 -- 2. 全库数据总条数（估算）
 SELECT SUM(TABLE_ROWS) AS 全库数据总条数_估算
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE';
 
 -- 3. 附件表清单及附件数量（估算）
@@ -32,7 +32,7 @@ SELECT
     TABLE_NAME          AS 附件表名,
     TABLE_ROWS          AS 附件数量_估算
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE'
   AND TABLE_NAME LIKE '%_file'
 ORDER BY TABLE_NAME;
@@ -40,7 +40,7 @@ ORDER BY TABLE_NAME;
 -- 4. 附件总数量（估算）
 SELECT SUM(TABLE_ROWS) AS 附件总数量_估算
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE'
   AND TABLE_NAME LIKE '%_file';
 
@@ -59,7 +59,7 @@ SELECT
         ') AS t'
     ) AS 统计总条数SQL
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE';
 
 -- 2. 生成「附件总数量」精确统计 SQL（把结果列里的一整串复制出来执行）
@@ -70,7 +70,7 @@ SELECT
         ') AS t'
     ) AS 统计附件数SQL
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = 'lcgsbackup'
+WHERE TABLE_SCHEMA = 'your_database'
   AND TABLE_TYPE = 'BASE TABLE'
   AND TABLE_NAME LIKE '%_file';
 
@@ -123,5 +123,5 @@ END //
 DELIMITER ;
 
 -- 调用示例：
--- CALL sp_count_all_rows('lcgsbackup');
--- CALL sp_count_attach_rows('lcgsbackup');
+-- CALL sp_count_all_rows('your_database');
+-- CALL sp_count_attach_rows('your_database');

@@ -31,7 +31,7 @@ BRANCHES = [
     {
         "side": "left", "y": 330, "color": (46, 134, 222),
         "title": "① 输入与配置",
-        "leaves": ["config.ini：主机 / 端口 / 账号", "库名（如 lcgsbackup）", "表筛选：单表 / 批量 / 前缀 / 排除", "字符集 utf8mb4"],
+        "leaves": ["config.ini：主机 / 端口 / 账号", "库名（如 your_database）", "表筛选：单表 / 批量 / 前缀 / 排除", "字符集 utf8mb4"],
     },
     {
         "side": "left", "y": 820, "color": (22, 160, 133),
